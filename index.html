@@ -19,8 +19,9 @@ body{margin:0;font:400 17px/1.45 Johnston,system-ui,sans-serif;color:var(--ink);
 header{background:var(--sec);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;display:flex;align-items:baseline;gap:12px}
 h1{font-size:26px;margin:0;font-weight:600}header small{margin-left:auto;opacity:.85;font-size:13px}
 h2{font-size:20px;margin:0 0 8px;color:var(--btn)}main{padding:18px;max-width:720px;margin:auto}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{flex:1;border:0;background:none;color:var(--ink);font:600 13px Johnston,system-ui;padding:9px 2px 10px;display:grid;justify-items:center;gap:5px;cursor:pointer}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav::-webkit-scrollbar,.subs::-webkit-scrollbar{display:none}.subs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:-4px -18px 16px;padding:0 18px}.subs button{flex:none;border:2px solid var(--line);background:none;border-radius:999px;padding:7px 14px;font:600 15px Johnston,system-ui;color:var(--ink);cursor:pointer;min-height:40px}.subs [aria-current=page]{background:var(--sec);border-color:var(--sec);color:#fff}
+nav button{flex:1 0 76px;border:0;background:none;color:var(--ink);font:600 13px Johnston,system-ui;padding:9px 2px 10px;display:grid;justify-items:center;gap:5px;cursor:pointer}
 nav i{width:20px;height:20px;border-radius:50%;border:4px solid var(--ink);background:var(--bg)}nav [aria-current=page] i{background:var(--c)}nav [aria-current=page]{color:var(--btn)}
 button,input,select,textarea{font:inherit;color:inherit}
 .btn{border:2px solid var(--btn);background:none;color:var(--btn);border-radius:4px;min-height:46px;padding:8px 16px;font-weight:600;cursor:pointer}
@@ -54,8 +55,13 @@ const fromKey = k => { const [y, m, d] = k.split('-'); return new Date(+y, m - 1
 const nice = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => d.toLocaleDateString('en-GB', o);
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const hid = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0'); };
-const TABS = [['today', 'Today', '#0019A8'], ['review', 'Review', '#DC241F'], ['todo', 'To Do', '#039BE5'], ['journal', 'Journal', '#60399E'], ['more', 'More', '#838D93']];
-const MORE = [['day', 'Calendar', '#76D0BD'], ['vocab', 'Vocabulary', '#DC241F'], ['finance', 'Finance', '#0019A8'], ['health', 'Health & Fitness', '#007D32'], ['goals', 'Goals', '#76D0BD'], ['rules', 'Portuguese rules', '#DC241F'], ['links', 'Links', '#838D93'], ['sync', 'Sync', '#FFC80A']];
+const TABS = [['today', 'Today', '#0019A8'], ['personal', 'Personal', '#76D0BD'], ['work', 'Work', '#838D93'], ['finance', 'Finance', '#0019A8'], ['health', 'Health', '#007D32'], ['portuguese', 'Portuguese', '#DC241F'], ['journal', 'Journal', '#60399E'], ['todo', 'To Do', '#039BE5'], ['sync', 'Sync', '#FFC80A']];
+// The pages inside each section, as in DCHQ. [page, label]; 'tasks' and 'links' are filtered to the section.
+const SUBS = { personal: [['day', 'Calendar'], ['goals', 'Goals'], ['tasks', 'Tasks'], ['links', 'Links']], work: [['tasks', 'Tasks'], ['links', 'Links']], finance: [['accounts', 'Accounts'], ['budget', 'Budget'], ['tasks', 'Tasks']], health: [['workouts', 'Workouts'], ['weight', 'Weight'], ['habits', 'Habits'], ['tasks', 'Tasks']], portuguese: [['review', 'Review'], ['vocab', 'Vocabulary'], ['rules', 'Rules'], ['tasks', 'Tasks'], ['links', 'Links']] };
+const SECNAME = { personal: 'Personal', work: 'Work', finance: 'Finance', health: 'Health & Fitness', portuguese: 'Portuguese' };
+let subOf = {}; try { subOf = JSON.parse(localStorage.getItem('dchq-sub') || '{}'); } catch {}
+const curSub = () => { const l = SUBS[tab]; return l ? (l.find(x => x[0] === subOf[tab]) || l[0])[0] : ''; };
+function go(id, sec) { if (TABS.some(x => x[0] === id)) tab = id; else { const k = sec && SUBS[sec] ? sec : Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === id)); if (!k) return; tab = k; subOf[k] = id; localStorage.setItem('dchq-sub', JSON.stringify(subOf)); } localStorage.setItem('dchq-tab', tab); }
 const SECS = [['Personal', '#76D0BD'], ['Work', '#838D93'], ['Finance', '#0019A8'], ['Health & Fitness', '#007D32'], ['Portuguese', '#DC241F']];
 let toastT; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000); };
 
@@ -75,14 +81,20 @@ const O = () => { const o = Q0(); [...P.map(p => p.q), Q].forEach(q => { Object.
 // ---- shell ----
 let tab = localStorage.getItem('dchq-tab') || 'today';
 function shell() {
-  const t = [...TABS, ...MORE].find(x => x[0] === tab) || TABS[0], deep = MORE.some(x => x[0] === tab);
-  $('#nav').innerHTML = TABS.map(x => `<button data-tab="${x[0]}" style="--c:${x[2]}" ${x[0] === tab || (x[0] === 'more' && deep) ? 'aria-current="page"' : ''}><i></i>${x[1]}</button>`).join('');
-  $('#title').textContent = t[1]; document.documentElement.style.setProperty('--sec', t[2] === '#FFC80A' || t[2] === '#76D0BD' ? '#0019a8' : t[2]);
+  const t = TABS.find(x => x[0] === tab) || TABS[0];
+  $('#nav').innerHTML = TABS.map(x => `<button data-tab="${x[0]}" style="--c:${x[2]}" ${x[0] === tab ? 'aria-current="page"' : ''}><i></i>${x[1]}</button>`).join('');
+  $('#nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  $('#title').textContent = SECNAME[t[0]] || t[1]; document.documentElement.style.setProperty('--sec', t[2] === '#FFC80A' || t[2] === '#76D0BD' ? '#0019a8' : t[2]);
   $('#age').textContent = D ? 'Copy from ' + nice(new Date(D.at), { day: 'numeric', month: 'short' }) + ', ' + hm(new Date(D.at)) : '';
 }
-function paint() { shell(); if (!VIEW[tab]) tab = 'today'; $('#main').innerHTML = !D && tab !== 'sync' ? VIEW.sync() : VIEW[tab](); }
+function paint() {
+  if (!TABS.some(x => x[0] === tab)) tab = 'today'; shell();
+  if (!D && tab !== 'sync') { $('#main').innerHTML = VIEW.sync(); return; }
+  const l = SUBS[tab], p = curSub();
+  $('#main').innerHTML = l ? `<div class="subs">${l.map(x => `<button data-sub="${x[0]}" ${x[0] === p ? 'aria-current="page"' : ''}>${x[1]}</button>`).join('')}</div>` + (p === 'tasks' ? VIEW.todo(SECNAME[tab]) : p === 'links' ? VIEW.links(tab) : VIEW[p]()) : VIEW[tab]();
+}
 const VIEW = {}, ACT = {};
-document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; localStorage.setItem('dchq-tab', tab); paint(); scrollTo(0, 0); return; } const a = e.target.closest('[data-act]'); if (a && ACT[a.dataset.act]) ACT[a.dataset.act](a, e); });
+document.addEventListener('click', e => { const u = e.target.closest('[data-sub]'); if (u) { go(u.dataset.sub, tab); paint(); return; } const t = e.target.closest('[data-tab]'); if (t) { go(t.dataset.tab); paint(); scrollTo(0, 0); return; } const a = e.target.closest('[data-act]'); if (a && ACT[a.dataset.act]) ACT[a.dataset.act](a, e); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.form; if (FORM[f]) FORM[f](new FormData(e.target), e.target); });
 const FORM = {};
 
@@ -124,11 +136,11 @@ ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
 ACT.tend = () => { vt = null; paint(); syncSoon(); };
 
 // ---- to do ----
-VIEW.todo = () => {
+VIEW.todo = only => {
   const o = O(), open = D.tasks.filter(t => !o.done.includes(t.id)), mine = [...o.sent.map((t, i) => ({ ...t, id: 'sent' + i, fresh: true, locked: true })), ...Q.add.map((t, i) => ({ ...t, id: 'new' + i, fresh: true }))], all = [...open, ...mine];
   const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span></li>`;
-  return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>
-    ${SECS.map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
+  return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option ${s[0] === only ? 'selected' : ''}>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>
+    ${SECS.filter(x => !only || x[0] === only).map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
 };
 ACT.tick = el => { const id = el.dataset.id; if (id.startsWith('new')) Q.add.splice(+id.slice(3), 1); else Q.done.push(id); saveQ(); paint(); syncSoon(); };
 FORM.task = fd => { const title = fd.get('t').trim(); if (!title) return; Q.add.push({ title, section: fd.get('s') }); saveQ(); paint(); syncSoon(); };
@@ -175,7 +187,6 @@ VIEW.today = () => {
     <section style="margin-top:24px"><h2>Portuguese</h2><p>${dueWords().length.toLocaleString('en-GB')} words due a review.</p><button class="btn" data-tab="review">Review</button></section>
     <section style="margin-top:24px"><h2>Journal</h2><p>${Object.keys(j).length ? 'You’ve started today’s entry.' : 'You haven’t written today yet.'}</p><button class="btn" data-tab="journal">${Object.keys(j).length ? 'Carry on' : 'Write'}</button></section>`;
 };
-VIEW.more = () => `<ul>${MORE.map(x => `<li class="t" style="align-items:center"><button data-tab="${x[0]}" class="grow" style="all:unset;display:flex;gap:14px;align-items:center;cursor:pointer;min-height:44px;width:100%"><i style="width:22px;height:22px;border-radius:50%;border:5px solid ${x[2]};flex:none"></i><b>${x[1]}</b>${x[0] === 'sync' && changes() ? `<span class="mute">${changes()} waiting</span>` : ''}</button></li>`).join('')}</ul>`;
 
 // vocabulary
 let vq = '', vl = 0;
@@ -188,13 +199,11 @@ document.addEventListener('input', e => { if (e.target.id === 'vq') { vq = e.tar
 
 // finance
 const month = () => today().slice(0, 7), spent = b => +(b.actual?.[month()] || 0);
-VIEW.finance = () => {
-  const ac = docs('accounts').sort(byOrder), bud = docs('budget').sort(byOrder), inn = bud.filter(b => b.kind === 'in'), out = bud.filter(b => b.kind !== 'in'), sum = (l, f) => l.reduce((t, b) => t + f(b), 0), pl = b => +b.plan || 0;
-  const net = ac.reduce((t, a) => t + (+a.balance || 0) * (a.owed ? -1 : 1), 0), any = ac.some(a => a.balance);
-  const brow = b => `<div class="fr"><span><b>${esc(b.name)}</b><small class="mute">${pl(b) ? 'of ' + money(pl(b)) : 'no budget set'}</small></span><input type="number" inputmode="decimal" min="0" data-bud="${esc(b.id)}" value="${spent(b) || ''}" placeholder="£" aria-label="Spent on ${esc(b.name)}"></div>`;
-  return `<h2>Accounts</h2><div class="big">${any ? money(net) : '—'}</div><p class="mute">overall</p>${ac.length ? ac.map(a => `<div class="fr"><span><b>${esc(a.name)}</b><small class="mute">${a.owed ? 'you owe' : 'you have'}${a.updated ? ', updated ' + nice(new Date(a.updated)) : ''}</small></span><input type="number" inputmode="decimal" step="0.01" data-acct="${esc(a.id)}" value="${esc(a.balance ?? '')}" placeholder="£" aria-label="Balance of ${esc(a.name)}"></div>`).join('') : '<p class="mute">No accounts yet. Add them in DCHQ.</p>'}
-    <section style="margin-top:28px"><h2>Budget, ${nice(new Date(), { month: 'long' })}</h2>${bud.length ? `<p>${money(sum(out, spent))} spent of ${money(sum(out, pl))}</p>${out.map(brow).join('')}${inn.length ? `<h2 style="margin-top:22px">Money in</h2>${inn.map(brow).join('')}` : ''}` : '<p class="mute">No budget lines yet. Add them in DCHQ.</p>'}</section>`;
-};
+VIEW.accounts = () => { const ac = docs('accounts').sort(byOrder), net = ac.reduce((t, a) => t + (+a.balance || 0) * (a.owed ? -1 : 1), 0), any = ac.some(a => a.balance);
+  return `<div class="big">${any ? money(net) : '—'}</div><p class="mute">overall, once every balance is in</p>${ac.length ? ac.map(a => `<div class="fr"><span><b>${esc(a.name)}</b><small class="mute">${a.owed ? 'you owe' : 'you have'}${a.updated ? ', updated ' + nice(new Date(a.updated)) : ''}</small></span><input type="number" inputmode="decimal" step="0.01" data-acct="${esc(a.id)}" value="${esc(a.balance ?? '')}" placeholder="£" aria-label="Balance of ${esc(a.name)}"></div>`).join('') : '<p class="mute">No accounts yet. Add them in DCHQ.</p>'}`; };
+VIEW.budget = () => { const bud = docs('budget').sort(byOrder), inn = bud.filter(b => b.kind === 'in'), out = bud.filter(b => b.kind !== 'in'), sum = (l, f) => l.reduce((t, b) => t + f(b), 0), pl = b => +b.plan || 0, left = sum(inn, pl) - sum(out, pl);
+  const brow = b => `<div class="fr"><span><b>${esc(b.name)}</b><small class="mute">${pl(b) ? 'of ' + money(pl(b)) : 'no budget set'}</small></span><input type="number" inputmode="decimal" min="0" data-bud="${esc(b.id)}" value="${spent(b) || ''}" placeholder="£" aria-label="So far for ${esc(b.name)}"></div>`;
+  return bud.length ? `<div class="big">${money(sum(out, spent))}</div><p class="mute">spent in ${nice(new Date(), { month: 'long' })}, of ${money(sum(out, pl))}. ${money(left)} left over each month if you stick to it.</p><h2 style="margin-top:18px">Money out</h2>${out.map(brow).join('')}${inn.length ? `<h2 style="margin-top:22px">Money in</h2>${inn.map(brow).join('')}` : ''}` : '<p class="mute">No budget lines yet. Add them in DCHQ, then fill in what you spend here.</p>'; };
 document.addEventListener('change', e => { const d = e.target.dataset || {};
   if (d.acct) put('accounts', d.acct, { balance: e.target.value === '' ? null : +e.target.value, updated: Date.now() });
   if (d.bud) put('budget', d.bud, { actual: { ...(doc('budget', d.bud)?.actual || {}), [month()]: +e.target.value || 0 } });
@@ -203,13 +212,13 @@ document.addEventListener('change', e => { const d = e.target.dataset || {};
 
 // health
 const DN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-VIEW.health = () => {
-  const w = docs('weights').filter(x => x.kg).sort((a, b) => a.id < b.id ? -1 : 1), a = w[0], z = w[w.length - 1], wo = docs('workouts'), td = (new Date().getDay() + 6) % 7;
-  return `<h2>Workouts this week</h2>${wo.length ? DN.map((d, i) => { const l = wo.filter(x => +x.day === i).sort((x, y) => x.time < y.time ? -1 : 1); return l.length ? l.map(x => `<div class="ev"><span${i === td ? ' style="font-weight:600"' : ''}>${i === td ? 'Today' : d} ${esc(x.time)}</span><span>${esc(x.name)}<small>${esc(x.mins)} min</small></span></div>`).join('') : ''; }).join('') : '<p class="mute">No workouts planned. Add them in DCHQ.</p>'}
-    <section style="margin-top:28px"><h2>Weight</h2>${z ? `<div class="big">${esc(z.kg)} kg</div><p class="mute">${w.length > 1 ? (z.kg === a.kg ? 'No change' : Math.abs(z.kg - a.kg).toFixed(1) + ' kg ' + (z.kg < a.kg ? 'down' : 'up')) + ' since ' + nice(fromKey(a.id)) : nice(fromKey(z.id))}</p>` : ''}
+VIEW.workouts = () => { const wo = docs('workouts'), td = (new Date().getDay() + 6) % 7;
+  return `<h2>Your week</h2>${wo.length ? DN.map((d, i) => wo.filter(x => +x.day === i).sort((x, y) => x.time < y.time ? -1 : 1).map(x => `<div class="ev"><span${i === td ? ' style="font-weight:600"' : ''}>${i === td ? 'Today' : d} ${esc(x.time)}</span><span>${esc(x.name)}<small>${esc(x.mins)} min</small></span></div>`).join('')).join('') : '<p class="mute">No workouts planned. Add them in DCHQ.</p>'}`; };
+VIEW.weight = () => { const w = docs('weights').filter(x => x.kg).sort((a, b) => a.id < b.id ? -1 : 1), a = w[0], z = w[w.length - 1];
+  return `${z ? `<div class="big">${esc(z.kg)} kg</div><p class="mute">${w.length > 1 ? (z.kg === a.kg ? 'No change' : Math.abs(z.kg - a.kg).toFixed(1) + ' kg ' + (z.kg < a.kg ? 'down' : 'up')) + ' since ' + nice(fromKey(a.id)) : nice(fromKey(z.id))}</p>` : '<h2>Log your weight</h2>'}
     <form class="row" data-form="weight"><input type="number" name="kg" step="0.1" min="20" max="400" required inputmode="decimal" placeholder="Today’s weight, kg" class="grow" aria-label="Weight in kg"><button class="btn go">Log</button></form>
-    ${w.slice(-7).reverse().map(x => `<div class="fr"><span>${nice(fromKey(x.id))}</span><b>${esc(x.kg)} kg</b></div>`).join('')}</section>${habitsBox()}`;
-};
+    ${w.slice(-10).reverse().map(x => `<div class="fr"><span>${nice(fromKey(x.id))}</span><b>${esc(x.kg)} kg</b></div>`).join('')}`; };
+VIEW.habits = () => habitsBox() || '<p class="mute">No habits yet. Add them in DCHQ, Settings.</p>';
 FORM.weight = fd => { put('weights', today(), { kg: +fd.get('kg') }); paint(); };
 
 // goals
@@ -220,8 +229,8 @@ FORM.goal = fd => { const t = fd.get('t').trim(); if (!t) return; put('goals', '
 // rulebooks and links
 const KINDS = { lingq: 'LingQ', translate: 'Translation', subs: 'Subtitles' };
 VIEW.rules = () => { const l = docs('rulebooks').sort((a, b) => String(a.title).localeCompare(String(b.title))); return l.length ? l.map(b => `<details class="card"><summary><b>${esc(b.title || b.id)}</b> <span class="mute">${esc(KINDS[b.kind] || '')}</span></summary><div style="white-space:pre-wrap;margin-top:10px;overflow-wrap:anywhere">${esc(b.body || '')}</div></details>`).join('') : '<p class="mute">No rulebooks saved in DCHQ yet.</p>'; };
-VIEW.links = () => { const l = docs('links').sort(byOrder), by = {}; l.forEach(x => (by[x.section || 'other'] ??= []).push(x));
-  return l.length ? `<p class="mute">These open on the web, so they need signal.</p>` + Object.keys(by).map(k => `<section style="margin-top:18px"><h2 style="text-transform:capitalize">${esc(k)}</h2>${by[k].map(x => `<div class="fr"><a href="${esc(/^https?:/.test(x.url) ? x.url : '#')}" target="_blank" rel="noopener">${esc(x.title || x.url)} ↗</a></div>`).join('')}</section>`).join('') : '<p class="mute">No links saved in DCHQ yet.</p>'; };
+VIEW.links = sec => { const l = docs('links').filter(x => x.section === sec).sort(byOrder);
+  return l.length ? `<p class="mute">These open on the web, so they need signal.</p>` + l.map(x => `<div class="fr"><a href="${esc(/^https?:/.test(x.url) ? x.url : '#')}" target="_blank" rel="noopener">${esc(x.title || x.url)} ↗</a></div>`).join('') : '<p class="mute">No links saved here in DCHQ yet.</p>'; };
 
 // ---- sync ----
 const cfg = () => ({ tok: localStorage.getItem('dchq-tok') || '', pass: localStorage.getItem('dchq-pass') || '' });
