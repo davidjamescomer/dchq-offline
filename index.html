@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DCHQ Offline</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DCHQ">
+<meta name="theme-color" content="#0019A8">
+<style>
+@font-face{font-family:Johnston;src:url(farringdon.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+0-218F,U+2200-FFFF}
+@font-face{font-family:Johnston;src:url(farringdon-bold.woff2) format("woff2");font-weight:600 700;font-display:swap;unicode-range:U+0-5A,U+60-201F,U+2021-218F,U+2200-FFFF}
+:root{--ink:#111;--bg:#fff;--mute:#5c6166;--line:#d9dcdf;--soft:#f1f1ef;--btn:#0019a8;--sec:#0019a8;--now:#dc241f}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f2f2;--bg:#15171a;--mute:#a9adb2;--line:#3a3e44;--soft:#22252a;--btn:#8fa2ff}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font:400 17px/1.45 Johnston,system-ui,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--sec);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;display:flex;align-items:baseline;gap:12px}
+h1{font-size:26px;margin:0;font-weight:600}header small{margin-left:auto;opacity:.85;font-size:13px}
+h2{font-size:20px;margin:0 0 8px;color:var(--btn)}main{padding:18px;max-width:720px;margin:auto}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:0;background:none;color:var(--ink);font:600 13px Johnston,system-ui;padding:9px 2px 10px;display:grid;justify-items:center;gap:5px;cursor:pointer}
+nav i{width:20px;height:20px;border-radius:50%;border:4px solid var(--ink);background:var(--bg)}nav [aria-current=page] i{background:var(--c)}nav [aria-current=page]{color:var(--btn)}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{border:2px solid var(--btn);background:none;color:var(--btn);border-radius:4px;min-height:46px;padding:8px 16px;font-weight:600;cursor:pointer}
+.btn.go{background:var(--btn);color:#fff}@media(prefers-color-scheme:dark){.btn.go{color:#111}}.btn.sm{min-height:38px;padding:4px 12px;font-size:15px}.btn:disabled{opacity:.45}
+input,select,textarea{border:1.5px solid var(--mute);border-radius:6px;background:var(--bg);padding:9px 11px;min-height:46px;font-size:17px;width:100%}textarea{min-height:110px}
+label.f{display:grid;gap:5px;font-weight:600;font-size:14px;margin-top:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1 1 160px;min-width:0}
+.mute{color:var(--mute)}.late{color:var(--now)}.big{font-size:32px;line-height:1.15;font-weight:400;margin:6px 0}
+ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}li.t input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px}
+.grp{border-top:6px solid var(--c);margin-top:22px;padding-top:8px}
+.ev{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.ev small{display:block;color:var(--mute)}
+.card{background:var(--soft);border-radius:6px;padding:14px;margin-top:14px}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:6px;max-width:88vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}#toast.on{opacity:1}
+.yes{display:flex;gap:8px}.yes .btn[aria-pressed=true]{background:var(--btn);color:#fff}
+</style>
+</head>
+<body>
+<header><h1 id="title">DCHQ</h1><small id="age"></small></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<div id="toast" role="status"></div>
+<script>
+// DCHQ Offline: a copy of DCHQ that works with no signal. All data stays on this device.
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const pad = n => String(n).padStart(2, '0'), dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, today = () => dkey(new Date());
+const fromKey = k => { const [y, m, d] = k.split('-'); return new Date(+y, m - 1, +d); };
+const nice = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => d.toLocaleDateString('en-GB', o);
+const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const hid = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0'); };
+const TABS = [['review', 'Review', '#DC241F'], ['todo', 'To Do', '#039BE5'], ['journal', 'Journal', '#60399E'], ['day', 'Calendar', '#76D0BD'], ['sync', 'Sync', '#FFC80A']];
+const SECS = [['Personal', '#76D0BD'], ['Work', '#838D93'], ['Finance', '#0019A8'], ['Health & Fitness', '#007D32'], ['Portuguese', '#DC241F']];
+let toastT; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000); };
+
+// ---- storage: the big copy in IndexedDB, your changes in localStorage ----
+const idb = () => new Promise((ok, no) => { const r = indexedDB.open('dchq', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const kvGet = async k => { const d = await idb(); return new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
+const kvSet = async (k, v) => { const d = await idb(); return new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); };
+let D = null; // the copy from DCHQ
+const Q0 = () => ({ tested: {}, done: [], add: [], journal: {} });
+let Q = Q0(); try { Q = { ...Q0(), ...JSON.parse(localStorage.getItem('dchq-q') || '{}') }; } catch {}
+const saveQ = () => { localStorage.setItem('dchq-q', JSON.stringify(Q)); };
+const changes = () => Object.keys(Q.tested).length + Q.done.length + Q.add.length + Object.keys(Q.journal).length;
+
+// ---- shell ----
+let tab = localStorage.getItem('dchq-tab') || 'review';
+function shell() {
+  const t = TABS.find(x => x[0] === tab) || TABS[0];
+  $('#nav').innerHTML = TABS.map(x => `<button data-tab="${x[0]}" style="--c:${x[2]}" ${x[0] === tab ? 'aria-current="page"' : ''}><i></i>${x[1]}${x[0] === 'sync' && changes() ? ' ' + changes() : ''}</button>`).join('');
+  $('#title').textContent = t[1]; document.documentElement.style.setProperty('--sec', t[2] === '#FFC80A' || t[2] === '#76D0BD' ? '#0019a8' : t[2]);
+  $('#age').textContent = D ? 'Copy from ' + nice(new Date(D.at), { day: 'numeric', month: 'short' }) + ', ' + hm(new Date(D.at)) : '';
+}
+function paint() { shell(); $('#main').innerHTML = !D && tab !== 'sync' ? `<h2>No copy of DCHQ yet</h2><p>Bring one in on the Sync page while you have signal.</p><p><button class="btn go" data-tab="sync">Go to Sync</button></p>` : VIEW[tab](); }
+const VIEW = {}, ACT = {};
+document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; localStorage.setItem('dchq-tab', tab); paint(); scrollTo(0, 0); return; } const a = e.target.closest('[data-act]'); if (a && ACT[a.dataset.act]) ACT[a.dataset.act](a, e); });
+document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.form; if (FORM[f]) FORM[f](new FormData(e.target), e.target); });
+const FORM = {};
+
+// ---- review: English shown, you write the Portuguese ----
+const GAP = [0, 1, 3, 7, 21], DAY = 864e5, mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const seen = r => Q.tested[hid(r[0])] || D.tested?.[hid(r[0])];
+const lvl = r => seen(r)?.level || +r[3] || 1;
+function dueWords() { const now = Date.now(); return D.words.filter(r => r[1] && lvl(r) < 5).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
+let vt = null, sameMap = null;
+const sameAs = r => { if (!sameMap) { sameMap = new Map(); D.words.forEach(x => { if (x[1]) { const k = fold(x[1]).trim(); (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0]); } }); } return sameMap.get(fold(r[1]).trim()) || []; };
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+VIEW.review = () => {
+  if (vt) return drawVt();
+  const due = dueWords().length, wait = Object.keys(Q.tested).length;
+  return `<p><b class="big">${due.toLocaleString('en-GB')}</b><br>words are due a review. I show the English and you write the Portuguese.</p><div class="row">${[10, 20, 40].map((k, i) => `<button class="btn ${i ? '' : 'go'}" data-act="vstart" data-n="${k}" ${due ? '' : 'disabled'}>Review ${k}</button>`).join('')}</div>${wait ? `<p class="mute">${wait} ${wait > 1 ? 'results are' : 'result is'} waiting to go back to DCHQ.</p>` : ''}`;
+};
+ACT.vstart = el => { const pick = mix(dueWords().slice(0, el.dataset.n * 2)).slice(0, +el.dataset.n).map(x => x.r); if (!pick.length) return; vt = { i: 0, log: [], qs: pick.map(r => ({ r, l: lvl(r) })) }; paint(); $('#vans')?.focus(); };
+function drawVt() {
+  const q = vt.qs[vt.i];
+  if (!q) { const ok = vt.log.filter(x => x.ok).length; return `<h2>${ok} out of ${vt.log.length}</h2><ul>${vt.log.map(x => `<li class="t"><span class="grow"><b lang="pt">${esc(x.r[0])}</b><br>${esc(x.r[1])}</span><span class="${x.ok ? '' : 'late'}">${x.from === x.to ? 'Stays at ' + x.to : x.from + ' to ' + x.to}</span></li>`).join('')}</ul><p><button class="btn go" data-act="tend">Finish</button></p>`; }
+  const d = q.done, gap = q.r[2] ? q.r[2].replace(new RegExp(reEsc(q.r[0]), 'giu'), '_____') : '';
+  return `<p class="mute">${vt.i + 1} of ${vt.qs.length}, level ${q.l}</p><h2 class="big" style="color:var(--ink)">${esc(q.r[1])}</h2>
+    ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>` : ''}
+    ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.` : `Level ${q.l} to ${q.to}.`}</p><button class="btn go" id="vnext" data-act="vnext">Next</button>`
+      : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
+    <p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
+}
+function vmark(ok, note) {
+  const q = vt.qs[vt.i]; if (q.done) return; Object.assign(q, { done: true, ok, note, to: Math.min(4, Math.max(1, q.l + (ok ? 1 : -1))) });
+  vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
+  Q.tested[id] = { w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now(), right: (was.right || 0) + ok, wrong: (was.wrong || 0) + !ok }; saveQ(); paint(); $('#vnext')?.focus();
+}
+FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace(/[.!?…]+$/, '').replace(/\s+/g, ' ').trim(), q = vt.qs[vt.i], a = bare(fd.get('a')), w = bare(q.r[0]); if (!a) return;
+  if (a === w) vmark(true); else if (fold(a) === fold(w)) vmark(true, `Right, but mind the accents: “${esc(q.r[0])}”.`);
+  else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that means the same. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); vmark(false); } };
+ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
+ACT.vskip = () => vmark(false);
+ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
+ACT.tend = () => { vt = null; paint(); };
+
+// ---- to do ----
+VIEW.todo = () => {
+  const open = D.tasks.filter(t => !Q.done.includes(t.id)), mine = Q.add.map((t, i) => ({ ...t, id: 'new' + i, fresh: true })), all = [...open, ...mine];
+  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span></li>`;
+  return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>
+    ${SECS.map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
+};
+ACT.tick = el => { const id = el.dataset.id; if (id.startsWith('new')) Q.add.splice(+id.slice(3), 1); else Q.done.push(id); saveQ(); toast('Done. DCHQ will hear about it at your next sync.'); paint(); };
+FORM.task = fd => { const title = fd.get('t').trim(); if (!title) return; Q.add.push({ title, section: fd.get('s') }); saveQ(); paint(); };
+
+// ---- journal ----
+let jDay = today();
+const JF = [['book', 'Book I read on waking'], ['page', 'Page'], ['song', 'Song of the day'], ['quote', 'Quote of the day'], ['feeling', 'How I’m feeling']];
+const jGet = d => ({ ...(D.journal?.[d] || {}), ...(Q.journal[d] || {}) });
+VIEW.journal = () => {
+  const j = jGet(jDay), prev = dkey(new Date(fromKey(jDay).getTime() - DAY)), next = dkey(new Date(fromKey(jDay).getTime() + DAY + 36e5));
+  const inp = (k, l, x = '') => `<label class="f">${l}<input data-j="${k}" value="${esc(j[k] || '')}" ${x}></label>`;
+  return `<div class="row"><button class="btn sm" data-act="jday" data-d="${prev}" aria-label="Day before">‹</button><h2 class="grow" style="margin:0;text-align:center">${jDay === today() ? 'Today' : nice(fromKey(jDay), { weekday: 'long', day: 'numeric', month: 'long' })}</h2><button class="btn sm" data-act="jday" data-d="${next}" ${jDay >= today() ? 'disabled' : ''} aria-label="Day after">›</button></div>
+    ${inp('book', JF[0][1])}${inp('page', 'Page', 'inputmode="numeric"')}${inp('song', JF[2][1])}
+    <label class="f">${JF[3][1]}<textarea data-j="quote">${esc(j.quote || '')}</textarea></label><label class="f">${JF[4][1]}<textarea data-j="feeling" style="min-height:160px">${esc(j.feeling || '')}</textarea></label>
+    <div class="f" style="font-weight:600;font-size:14px;margin-top:14px">Was I happy today?<div class="yes" style="margin-top:6px">${['Yes', 'Sort of', 'No'].map(v => `<button class="btn" data-act="happy" data-v="${v}" aria-pressed="${j.happy === v}">${v}</button>`).join('')}</div></div><p class="mute">Saves on this phone as you type.</p>`;
+};
+const jSet = (k, v) => { Q.journal[jDay] = { ...jGet(jDay), [k]: v }; saveQ(); };
+document.addEventListener('input', e => { const k = e.target.dataset?.j; if (k) jSet(k, e.target.value); });
+ACT.happy = el => { jSet('happy', el.dataset.v); paint(); };
+ACT.jday = el => { jDay = el.dataset.d; paint(); };
+
+// ---- calendar: what was booked when the copy was made ----
+VIEW.day = () => {
+  const now = Date.now(), ev = (D.events || []).filter(e => e.e > now - DAY).sort((a, b) => a.s - b.s), days = {};
+  ev.forEach(e => (days[dkey(new Date(Math.max(e.s, now - DAY)))] ??= []).push(e));
+  return Object.keys(days).sort().filter(k => k >= today()).slice(0, 21).map(k => `<section style="margin-bottom:20px"><h2>${k === today() ? 'Today' : nice(fromKey(k), { weekday: 'long', day: 'numeric', month: 'long' })}</h2>${days[k].map(e => `<div class="ev"><span>${e.allDay ? 'All day' : hm(new Date(e.s)) + '–' + hm(new Date(e.e))}</span><span>${esc(e.title)}${e.loc ? `<small>${esc(e.loc)}</small>` : ''}</span></div>`).join('')}</section>`).join('') || '<p class="mute">Nothing booked in this copy.</p>';
+};
+
+// ---- sync ----
+VIEW.sync = () => {
+  const n = changes();
+  return `<h2>1. Bring in a fresh copy</h2><p>In DCHQ, open Settings, then Offline, and save a copy. Then load it here.</p>
+    <div class="row"><label class="btn go" style="display:inline-flex;align-items:center">Choose the file<input type="file" id="file" accept=".json,application/json,text/plain" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-act="paste">Paste the copy</button></div>
+    ${D ? `<p class="mute">This phone has a copy from ${nice(new Date(D.at), { weekday: 'long', day: 'numeric', month: 'long' })}, ${hm(new Date(D.at))}: ${D.words.length.toLocaleString('en-GB')} words, ${D.tasks.length} tasks.</p>` : '<p class="mute">No copy on this phone yet.</p>'}
+    <div class="card"><h2>2. Send your changes back</h2><p>${n ? `${n} ${n > 1 ? 'changes' : 'change'} made here: ${[Object.keys(Q.tested).length && Object.keys(Q.tested).length + ' review results', Q.done.length && Q.done.length + ' tasks done', Q.add.length && Q.add.length + ' new tasks', Object.keys(Q.journal).length && Object.keys(Q.journal).length + ' journal days'].filter(Boolean).join(', ')}.` : 'Nothing to send.'}</p>
+    <div class="row"><button class="btn go" data-act="copyq" ${n ? '' : 'disabled'}>Copy my changes</button><button class="btn" data-act="clearq" ${n ? '' : 'disabled'}>I’ve pasted them into DCHQ</button></div>
+    <p class="mute">Copy, then in DCHQ open Settings, Offline, and paste. Then press the second button here.</p></div>
+    <p class="mute" id="swstat" style="margin-top:18px"></p>`;
+};
+async function takeCopy(text) {
+  let d; try { d = JSON.parse(text); } catch { toast('That isn’t a DCHQ copy.'); return; }
+  if (!d || d.v !== 1 || !Array.isArray(d.words) || !Array.isArray(d.tasks)) { toast('That isn’t a DCHQ copy.'); return; }
+  await kvSet('copy', d); D = d; sameMap = null; vt = null;
+  Q.done = Q.done.filter(id => d.tasks.some(t => t.id === id)); saveQ(); toast('Copy loaded. You can go offline now.'); paint();
+}
+document.addEventListener('change', async e => { if (e.target.id === 'file' && e.target.files[0]) takeCopy(await e.target.files[0].text()); });
+ACT.paste = async () => { try { takeCopy(await navigator.clipboard.readText()); } catch { const t = prompt('Paste the copy here'); if (t) takeCopy(t); } };
+ACT.copyq = async () => { const t = JSON.stringify({ dchqChanges: 1, at: Date.now(), ...Q }); try { await navigator.clipboard.writeText(t); toast('Copied. Paste it into DCHQ, Settings, Offline.'); } catch { prompt('Copy this', t); } };
+ACT.clearq = () => { if (!confirm('Clear the changes on this phone? Only do this once DCHQ says they are saved.')) return;
+  for (const [id, t] of Object.entries(Q.tested)) (D.tested ??= {})[id] = { level: t.level, at: t.at };
+  D.tasks = D.tasks.filter(t => !Q.done.includes(t.id)); Q.add.forEach((t, i) => D.tasks.push({ ...t, id: 'sent' + Date.now() + i })); for (const [d, j] of Object.entries(Q.journal)) (D.journal ??= {})[d] = j;
+  kvSet('copy', D); Q = Q0(); saveQ(); paint(); };
+
+// a copy sent straight from DCHQ in another window
+addEventListener('message', e => { if (e.data?.dchqCopy) takeCopy(typeof e.data.dchqCopy === 'string' ? e.data.dchqCopy : JSON.stringify(e.data.dchqCopy)); });
+if (window.opener) try { window.opener.postMessage({ dchqReady: 1 }, '*'); } catch {}
+
+(async () => { try { D = await kvGet('copy') || null; } catch {} paint();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { const s = $('#swstat'); if (s) s.textContent = 'Ready to work with no signal.'; }).catch(() => {});
+  navigator.storage?.persist?.(); })();
+</script>
+</body>
+</html>
