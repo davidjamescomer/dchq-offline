@@ -65,6 +65,9 @@ const Q0 = () => ({ tested: {}, done: [], add: [], journal: {} });
 let Q = Q0(); try { Q = { ...Q0(), ...JSON.parse(localStorage.getItem('dchq-q') || '{}') }; } catch {}
 const saveQ = () => { localStorage.setItem('dchq-q', JSON.stringify(Q)); };
 const changes = () => Object.keys(Q.tested).length + Q.done.length + Q.add.length + Object.keys(Q.journal).length;
+let P = []; try { P = JSON.parse(localStorage.getItem('dchq-p') || '[]'); } catch {} // batches sent to DCHQ that the copy doesn't show yet
+const saveP = () => localStorage.setItem('dchq-p', JSON.stringify(P));
+const O = () => { const o = Q0(); [...P.map(p => p.q), Q].forEach(q => { Object.assign(o.tested, q.tested); o.done.push(...q.done); for (const [d, j] of Object.entries(q.journal)) o.journal[d] = { ...(o.journal[d] || {}), ...j }; }); o.sent = P.flatMap(p => p.q.add); return o; };
 
 // ---- shell ----
 let tab = localStorage.getItem('dchq-tab') || 'review';
@@ -82,9 +85,9 @@ const FORM = {};
 
 // ---- review: English shown, you write the Portuguese ----
 const GAP = [0, 1, 3, 7, 21], DAY = 864e5, mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const seen = r => Q.tested[hid(r[0])] || D.tested?.[hid(r[0])];
+const seen = r => O().tested[hid(r[0])] || D.tested?.[hid(r[0])];
 const lvl = r => seen(r)?.level || +r[3] || 1;
-function dueWords() { const now = Date.now(); return D.words.filter(r => r[1] && lvl(r) < 5).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
+function dueWords() { const now = Date.now(), ot = O().tested, seen = r => ot[hid(r[0])] || D.tested?.[hid(r[0])], lvl = r => seen(r)?.level || +r[3] || 1; return D.words.filter(r => r[1] && lvl(r) < 5).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
 let vt = null, sameMap = null;
 const sameAs = r => { if (!sameMap) { sameMap = new Map(); D.words.forEach(x => { if (x[1]) { const k = fold(x[1]).trim(); (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0]); } }); } return sameMap.get(fold(r[1]).trim()) || []; };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -115,22 +118,22 @@ FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace
 ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
 ACT.vskip = () => vmark(false);
 ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
-ACT.tend = () => { vt = null; paint(); };
+ACT.tend = () => { vt = null; paint(); syncSoon(); };
 
 // ---- to do ----
 VIEW.todo = () => {
-  const open = D.tasks.filter(t => !Q.done.includes(t.id)), mine = Q.add.map((t, i) => ({ ...t, id: 'new' + i, fresh: true })), all = [...open, ...mine];
-  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span></li>`;
+  const o = O(), open = D.tasks.filter(t => !o.done.includes(t.id)), mine = [...o.sent.map((t, i) => ({ ...t, id: 'sent' + i, fresh: true, locked: true })), ...Q.add.map((t, i) => ({ ...t, id: 'new' + i, fresh: true }))], all = [...open, ...mine];
+  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span></li>`;
   return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>
     ${SECS.map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
 };
-ACT.tick = el => { const id = el.dataset.id; if (id.startsWith('new')) Q.add.splice(+id.slice(3), 1); else Q.done.push(id); saveQ(); toast('Done. DCHQ will hear about it at your next sync.'); paint(); };
-FORM.task = fd => { const title = fd.get('t').trim(); if (!title) return; Q.add.push({ title, section: fd.get('s') }); saveQ(); paint(); };
+ACT.tick = el => { const id = el.dataset.id; if (id.startsWith('new')) Q.add.splice(+id.slice(3), 1); else Q.done.push(id); saveQ(); paint(); syncSoon(); };
+FORM.task = fd => { const title = fd.get('t').trim(); if (!title) return; Q.add.push({ title, section: fd.get('s') }); saveQ(); paint(); syncSoon(); };
 
 // ---- journal ----
 let jDay = today();
 const JF = [['book', 'Book I read on waking'], ['page', 'Page'], ['song', 'Song of the day'], ['quote', 'Quote of the day'], ['feeling', 'How I’m feeling']];
-const jGet = d => ({ ...(D.journal?.[d] || {}), ...(Q.journal[d] || {}) });
+const jGet = d => ({ ...(D.journal?.[d] || {}), ...(O().journal[d] || {}) });
 VIEW.journal = () => {
   const j = jGet(jDay), prev = dkey(new Date(fromKey(jDay).getTime() - DAY)), next = dkey(new Date(fromKey(jDay).getTime() + DAY + 36e5));
   const inp = (k, l, x = '') => `<label class="f">${l}<input data-j="${k}" value="${esc(j[k] || '')}" ${x}></label>`;
@@ -139,7 +142,7 @@ VIEW.journal = () => {
     <label class="f">${JF[3][1]}<textarea data-j="quote">${esc(j.quote || '')}</textarea></label><label class="f">${JF[4][1]}<textarea data-j="feeling" style="min-height:160px">${esc(j.feeling || '')}</textarea></label>
     <div class="f" style="font-weight:600;font-size:14px;margin-top:14px">Was I happy today?<div class="yes" style="margin-top:6px">${['Yes', 'Sort of', 'No'].map(v => `<button class="btn" data-act="happy" data-v="${v}" aria-pressed="${j.happy === v}">${v}</button>`).join('')}</div></div><p class="mute">Saves on this phone as you type.</p>`;
 };
-const jSet = (k, v) => { Q.journal[jDay] = { ...jGet(jDay), [k]: v }; saveQ(); };
+const jSet = (k, v) => { Q.journal[jDay] = { ...(Q.journal[jDay] || {}), [k]: v }; saveQ(); syncSoon(); };
 document.addEventListener('input', e => { const k = e.target.dataset?.j; if (k) jSet(k, e.target.value); });
 ACT.happy = el => { jSet('happy', el.dataset.v); paint(); };
 ACT.jday = el => { jDay = el.dataset.d; paint(); };
@@ -152,21 +155,56 @@ VIEW.day = () => {
 };
 
 // ---- sync ----
+const cfg = () => ({ tok: localStorage.getItem('dchq-tok') || '', pass: localStorage.getItem('dchq-pass') || '' });
+let syncState = '', syncAt = +localStorage.getItem('dchq-synced') || 0;
 VIEW.sync = () => {
-  const n = changes();
-  return `<h2>1. Bring in a fresh copy</h2><p>In DCHQ, open Settings, then Offline, and save a copy. Then load it here.</p>
-    <div class="row"><label class="btn go" style="display:inline-flex;align-items:center">Choose the file<input type="file" id="file" accept=".json,application/json,text/plain" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-act="paste">Paste the copy</button></div>
-    ${D ? `<p class="mute">This phone has a copy from ${nice(new Date(D.at), { weekday: 'long', day: 'numeric', month: 'long' })}, ${hm(new Date(D.at))}: ${D.words.length.toLocaleString('en-GB')} words, ${D.tasks.length} tasks.</p>` : '<p class="mute">No copy on this phone yet.</p>'}
-    <div class="card"><h2>2. Send your changes back</h2><p>${n ? `${n} ${n > 1 ? 'changes' : 'change'} made here: ${[Object.keys(Q.tested).length && Object.keys(Q.tested).length + ' review results', Q.done.length && Q.done.length + ' tasks done', Q.add.length && Q.add.length + ' new tasks', Object.keys(Q.journal).length && Object.keys(Q.journal).length + ' journal days'].filter(Boolean).join(', ')}.` : 'Nothing to send.'}</p>
-    <div class="row"><button class="btn go" data-act="copyq" ${n ? '' : 'disabled'}>Copy my changes</button><button class="btn" data-act="clearq" ${n ? '' : 'disabled'}>I’ve pasted them into DCHQ</button></div>
-    <p class="mute">Copy, then in DCHQ open Settings, Offline, and paste. Then press the second button here.</p></div>
+  const n = changes(), c = cfg(), on = c.tok && c.pass, wait = P.length;
+  return (on ? `<h2>Automatic sync is on</h2><p>${syncState ? esc(syncState) : syncAt ? 'Last synced ' + nice(new Date(syncAt)) + ', ' + hm(new Date(syncAt)) + '.' : 'Not synced yet.'}</p>
+      <p class="mute">${n ? `${n} ${n > 1 ? 'changes' : 'change'} waiting to send. ` : ''}${wait ? 'Sent to DCHQ and waiting to be saved there. ' : ''}${D ? `Copy on this phone: ${D.words.length.toLocaleString('en-GB')} words, ${D.tasks.length} tasks.` : 'No copy on this phone yet.'}</p>
+      <div class="row"><button class="btn go" data-act="syncnow">Sync now</button><button class="btn sm" data-act="syncoff">Turn off</button></div>`
+    : `<h2>Turn on automatic sync</h2><p>Paste the two codes from DCHQ, Settings, Offline. You only do this once.</p>
+      <form data-form="setup"><label class="f">Passphrase<input name="pass" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label class="f">GitHub key<input name="tok" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></label><p><button class="btn go">Turn on</button></p></form>`)
+    + `<details style="margin-top:26px"><summary class="mute">Sync by hand</summary><div class="row" style="margin-top:12px"><label class="btn" style="display:inline-flex;align-items:center">Choose a copy file<input type="file" id="file" accept=".json,application/json,text/plain" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-act="paste">Paste a copy</button><button class="btn" data-act="copyq" ${n ? '' : 'disabled'}>Copy my changes</button><button class="btn" data-act="clearq" ${n ? '' : 'disabled'}>Clear sent changes</button></div></details>
     <p class="mute" id="swstat" style="margin-top:18px"></p>`;
 };
+FORM.setup = fd => { localStorage.setItem('dchq-pass', fd.get('pass').trim()); localStorage.setItem('dchq-tok', fd.get('tok').trim()); localStorage.removeItem('dchq-etag'); paint(); sync(true); };
+ACT.syncoff = () => { if (!confirm('Turn off automatic sync on this phone?')) return; localStorage.removeItem('dchq-tok'); localStorage.removeItem('dchq-pass'); paint(); };
+ACT.syncnow = () => sync(true);
+
+// ---- automatic sync: an encrypted copy in a private GitHub repository ----
+const API = 'https://api.github.com/repos/davidjamescomer/dchq-sync/contents/';
+const kdf = async (pass, salt) => crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 200000, hash: 'SHA-256' }, await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+const pipe = async (bytes, t) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(t)).arrayBuffer());
+async function unlock(buf, pass) { const b = new Uint8Array(buf), k = await kdf(pass, b.slice(0, 16)); return new TextDecoder().decode(await pipe(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, k, b.slice(28)), new DecompressionStream('gzip'))); }
+async function lock(text, pass) { const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), k = await kdf(pass, salt), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, await pipe(new TextEncoder().encode(text), new CompressionStream('gzip')))); const out = new Uint8Array(28 + ct.length); out.set(salt); out.set(iv, 16); out.set(ct, 28); return out; }
+const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+let syncing = false, syncT = 0;
+const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(), 20000); };
+async function sync(loud) {
+  const c = cfg(); if (!c.tok || !c.pass || syncing) return; if (!navigator.onLine) { if (loud) toast('No signal. I’ll sync when you’re back online.'); return; }
+  syncing = true; syncState = 'Syncing…'; if (tab === 'sync') paint();
+  const H = { Authorization: 'Bearer ' + c.tok, 'X-GitHub-Api-Version': '2022-11-28' };
+  try {
+    if (changes()) { // send what was done here
+      const q = Q, name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.enc`, body = await lock(JSON.stringify({ dchqChanges: 1, at: Date.now(), ...q }), c.pass);
+      const r = await fetch(API + 'changes/' + name, { method: 'PUT', headers: { ...H, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Changes from phone', content: b64(body) }) });
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'key' : 'send ' + r.status);
+      P.push({ name, q }); saveP(); Q = Q0(); saveQ();
+    }
+    const et = localStorage.getItem('dchq-etag'), r = await fetch(API + 'copy.enc', { headers: { ...H, Accept: 'application/vnd.github.raw+json', ...(et && D ? { 'If-None-Match': et } : {}) }, cache: 'no-store' });
+    if (r.status === 200) { const d = JSON.parse(await unlock(await r.arrayBuffer(), c.pass)); if (d.v !== 1) throw new Error('copy');
+      await kvSet('copy', d); D = d; sameMap = null; P = P.filter(p => !(d.seen || []).includes(p.name)); saveP(); if (r.headers.get('etag')) localStorage.setItem('dchq-etag', r.headers.get('etag')); }
+    else if (r.status !== 304) throw new Error(r.status === 401 || r.status === 403 ? 'key' : r.status === 404 ? 'none' : 'get ' + r.status);
+    syncAt = Date.now(); localStorage.setItem('dchq-synced', syncAt); syncState = ''; if (loud) toast('Synced.');
+  } catch (e) { console.error('sync', e.name, e.message); syncState = e.message === 'key' ? 'GitHub didn’t accept the key. Check it in DCHQ, Settings, Offline.' : e.message === 'none' ? 'No copy has been uploaded yet. Try again in a few minutes.' : e.name === 'OperationError' ? 'The passphrase doesn’t match. Check it in DCHQ, Settings, Offline.' : 'Couldn’t sync just now. I’ll try again.'; if (loud) toast(syncState); }
+  syncing = false; if (!vt && !document.activeElement?.matches?.('input,textarea')) paint(); else shell();
+}
+addEventListener('online', () => sync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - syncAt > 3e5) sync(); });
 async function takeCopy(text) {
   let d; try { d = JSON.parse(text); } catch { toast('That isn’t a DCHQ copy.'); return; }
   if (!d || d.v !== 1 || !Array.isArray(d.words) || !Array.isArray(d.tasks)) { toast('That isn’t a DCHQ copy.'); return; }
-  await kvSet('copy', d); D = d; sameMap = null; vt = null;
-  Q.done = Q.done.filter(id => d.tasks.some(t => t.id === id)); saveQ(); toast('Copy loaded. You can go offline now.'); paint();
+  await kvSet('copy', d); D = d; sameMap = null; vt = null; toast('Copy loaded. You can go offline now.'); paint();
 }
 document.addEventListener('change', async e => { if (e.target.id === 'file' && e.target.files[0]) takeCopy(await e.target.files[0].text()); });
 ACT.paste = async () => { try { takeCopy(await navigator.clipboard.readText()); } catch { const t = prompt('Paste the copy here'); if (t) takeCopy(t); } };
@@ -180,7 +218,7 @@ ACT.clearq = () => { if (!confirm('Clear the changes on this phone? Only do this
 addEventListener('message', e => { if (e.data?.dchqCopy) takeCopy(typeof e.data.dchqCopy === 'string' ? e.data.dchqCopy : JSON.stringify(e.data.dchqCopy)); });
 if (window.opener) try { window.opener.postMessage({ dchqReady: 1 }, '*'); } catch {}
 
-(async () => { try { D = await kvGet('copy') || null; } catch {} paint();
+(async () => { try { D = await kvGet('copy') || null; } catch {} paint(); sync();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { const s = $('#swstat'); if (s) s.textContent = 'Ready to work with no signal.'; }).catch(() => {});
   navigator.storage?.persist?.(); })();
 </script>
