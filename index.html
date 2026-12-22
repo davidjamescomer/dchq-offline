@@ -77,7 +77,7 @@ function shell() {
   $('#title').textContent = t[1]; document.documentElement.style.setProperty('--sec', t[2] === '#FFC80A' || t[2] === '#76D0BD' ? '#0019a8' : t[2]);
   $('#age').textContent = D ? 'Copy from ' + nice(new Date(D.at), { day: 'numeric', month: 'short' }) + ', ' + hm(new Date(D.at)) : '';
 }
-function paint() { shell(); $('#main').innerHTML = !D && tab !== 'sync' ? `<h2>No copy of DCHQ yet</h2><p>Bring one in on the Sync page while you have signal.</p><p><button class="btn go" data-tab="sync">Go to Sync</button></p>` : VIEW[tab](); }
+function paint() { shell(); $('#main').innerHTML = !D && tab !== 'sync' ? VIEW.sync() : VIEW[tab](); }
 const VIEW = {}, ACT = {};
 document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; localStorage.setItem('dchq-tab', tab); paint(); scrollTo(0, 0); return; } const a = e.target.closest('[data-act]'); if (a && ACT[a.dataset.act]) ACT[a.dataset.act](a, e); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.form; if (FORM[f]) FORM[f](new FormData(e.target), e.target); });
