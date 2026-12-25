@@ -127,8 +127,11 @@ function vmark(ok, note) {
   vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
   Q.tested[id] = { w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now(), right: (was.right || 0) + ok, wrong: (was.wrong || 0) + !ok }; saveQ(); paint(); $('#vnext')?.focus();
 }
+const SPOKEN = { 'tá': 'está', 'tô': 'estou', 'tás': 'estás', 'tão': 'estão', 'tamos': 'estamos', 'tamo': 'estamos', 'tava': 'estava', 'tavas': 'estavas', 'tavam': 'estavam', 'távamos': 'estávamos', 'tavamos': 'estávamos', 'pra': 'para', 'pro': 'para o', 'pros': 'para os', 'pras': 'para as', 'cê': 'você', 'cês': 'vocês', 'né': 'não é' };
+const spoken = s => s.split(' ').map(x => SPOKEN[x] || x).join(' ');
 FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace(/[.!?…]+$/, '').replace(/\s+/g, ' ').trim(), q = vt.qs[vt.i], a = bare(fd.get('a')), w = bare(q.r[0]); if (!a) return;
   if (a === w) vmark(true); else if (fold(a) === fold(w)) vmark(true, `Right, but mind the accents: “${esc(q.r[0])}”.`);
+  else if (spoken(a) === spoken(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
   else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that means the same. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); vmark(false); } };
 ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
 ACT.vskip = () => vmark(false);
