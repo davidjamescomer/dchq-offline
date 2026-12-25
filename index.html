@@ -36,7 +36,7 @@ ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:fle
 .card{background:var(--soft);border-radius:6px;padding:14px;margin-top:14px}
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:6px;max-width:88vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}#toast.on{opacity:1}
 .vw,.fr{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.vw small,.fr small{display:block}.vw small{color:var(--mute)}.fr input{width:120px;flex:none}.fr a{color:var(--btn);font-weight:600;overflow-wrap:anywhere}
-.lv{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font:600 14px Johnston,system-ui;font-style:normal;background:var(--bg);color:var(--ink);padding:0}.lv.pick{width:40px;height:40px;cursor:pointer}.lv.pick[aria-pressed=true]{background:var(--ink);color:var(--bg)}details summary{cursor:pointer}
+.lv{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font:600 14px Johnston,system-ui;font-style:normal;background:var(--bg);color:var(--ink);padding:0}.lv.pick{width:40px;height:40px;cursor:pointer}.lv.pick[aria-pressed=true]{background:var(--ink);color:var(--bg)}details summary{cursor:pointer}.pen{background:none;border:0;color:var(--mute);font-size:18px;line-height:1;padding:2px 10px;cursor:pointer}
 .yes{display:flex;gap:8px}.yes .btn[aria-pressed=true]{background:var(--btn);color:#fff}
 </style>
 </head>
@@ -118,10 +118,84 @@ function drawVt() {
   const d = q.done, gap = q.r[2] ? q.r[2].replace(new RegExp(reEsc(q.r[0]), 'giu'), '_____') : '';
   return `<p class="mute">${vt.i + 1} of ${vt.qs.length}, level ${q.l}</p><h2 class="big" style="color:var(--ink)">${esc(q.r[1])}</h2>
     ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>` : ''}
-    ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.` : `Level ${q.l} to ${q.to}.`}</p><button class="btn go" id="vnext" data-act="vnext">Next</button>`
+    ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.` : `Level ${q.l} to ${q.to}.`}</p>${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
       : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
-    <p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
+    ${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
 }
+// Verb forms: given a card, find its verb and list the other forms (Brazilian use: no tu or vós).
+// Shared by DCHQ and the phone app. Regular -ar verbs and 15 common irregular verbs are built in full.
+// Other -er and -ir verbs change in too many ways to guess, so only forms already in LingQ are shown for them.
+const VB = (() => {
+  const P = ['eu', 'você, ele, ela', 'nós', 'vocês, eles'], EN = ['I', 'you/he/she/it', 'we', 'you/they'];
+  const IRR = {
+    ser: 'sou é somos são|fui foi fomos foram|era éramos eram', estar: 'estou está estamos estão|estive esteve estivemos estiveram|estava estávamos estavam',
+    ter: 'tenho tem temos têm|tive teve tivemos tiveram|tinha tínhamos tinham', ir: 'vou vai vamos vão|fui foi fomos foram|ia íamos iam',
+    fazer: 'faço faz fazemos fazem|fiz fez fizemos fizeram|fazia fazíamos faziam', poder: 'posso pode podemos podem|pude pôde pudemos puderam|podia podíamos podiam',
+    dizer: 'digo diz dizemos dizem|disse disse dissemos disseram|dizia dizíamos diziam', ver: 'vejo vê vemos veem|vi viu vimos viram|via víamos viam',
+    vir: 'venho vem vimos vêm|vim veio viemos vieram|vinha vínhamos vinham', dar: 'dou dá damos dão|dei deu demos deram|dava dávamos davam',
+    saber: 'sei sabe sabemos sabem|soube soube soubemos souberam|sabia sabíamos sabiam', querer: 'quero quer queremos querem|quis quis quisemos quiseram|queria queríamos queriam',
+    'pôr': 'ponho põe pomos põem|pus pôs pusemos puseram|punha púnhamos punham', trazer: 'trago traz trazemos trazem|trouxe trouxe trouxemos trouxeram|trazia trazíamos traziam',
+    haver: 'hei há havemos hão|houve houve houvemos houveram|havia havíamos haviam' };
+  const ODD = new Set(['odiar', 'ansiar', 'mediar', 'remediar', 'incendiar']);
+  const row = (f, p, t) => ({ f, p: P[p], en: EN[p], t });
+  // sure: every form can be trusted, so a missing one may be offered for adding
+  function conj(L) {
+    const out = [], add = (fs, t, ps) => fs.forEach((f, i) => out.push(row(f, ps[i], t)));
+    if (IRR[L]) { const [a, b, c] = IRR[L].split('|').map(x => x.split(' ')); add(a, 'present', [0, 1, 2, 3]); add(b, 'perfect', [0, 1, 2, 3]); add([c[0], c[0], c[1], c[2]], 'imperfect', [0, 1, 2, 3]); return { L, sure: true, rows: out }; }
+    const s = L.slice(0, -2), e = L.slice(-2);
+    if (e === 'ar') {
+      const soft = s.endsWith('c') ? s.slice(0, -1) + 'qu' : s.endsWith('g') ? s + 'u' : s.endsWith('ç') ? s.slice(0, -1) + 'c' : s, ear = s.endsWith('e');
+      add(ear ? [s + 'io', s + 'ia', s + 'amos', s + 'iam'] : [s + 'o', s + 'a', s + 'amos', s + 'am'], 'present', [0, 1, 2, 3]);
+      add([soft + 'ei', s + 'ou', s + 'amos', s + 'aram'], 'perfect', [0, 1, 2, 3]); add([s + 'ava', s + 'ava', s + 'ávamos', s + 'avam'], 'imperfect', [0, 1, 2, 3]);
+      return { L, sure: !ODD.has(L), rows: out };
+    }
+    if (e === 'er' || e === 'ir') {
+      const eu = s.endsWith('c') && e === 'er' ? s.slice(0, -1) + 'ç' : s.endsWith('gu') ? s.slice(0, -1) : s.endsWith('g') ? s.slice(0, -1) + 'j' : s;
+      add([eu + 'o', s + 'e', s + (e === 'er' ? 'emos' : 'imos'), s + 'em'], 'present', [0, 1, 2, 3]);
+      add([s + 'i', s + (e === 'er' ? 'eu' : 'iu'), s + (e === 'er' ? 'emos' : 'imos'), s + (e === 'er' ? 'eram' : 'iram')], 'perfect', [0, 1, 2, 3]);
+      add([s + 'ia', s + 'ia', s + 'íamos', s + 'iam'], 'imperfect', [0, 1, 2, 3]); return { L, sure: false, rows: out };
+    }
+    return null;
+  }
+  const back = new Map(); for (const L in IRR) conj(L).rows.forEach(r => { if (!back.has(r.f)) back.set(r.f, L); });
+  const ENDS = [['ávamos', 'ar'], ['íamos', 'er'], ['íamos', 'ir'], ['aram', 'ar'], ['eram', 'er'], ['iram', 'ir'], ['amos', 'ar'], ['emos', 'er'], ['imos', 'ir'], ['avam', 'ar'], ['quei', 'car'], ['guei', 'gar'], ['cei', 'çar'], ['ava', 'ar'], ['iam', 'er'], ['iam', 'ir'], ['eio', 'ear'], ['eia', 'ear'], ['eiam', 'ear'], ['ou', 'ar'], ['ei', 'ar'], ['eu', 'er'], ['iu', 'ir'], ['am', 'ar'], ['em', 'er'], ['em', 'ir'], ['ia', 'er'], ['ia', 'ir'], ['ço', 'cer'], ['jo', 'ger'], ['jo', 'gir'], ['o', 'ar'], ['o', 'er'], ['o', 'ir'], ['a', 'ar'], ['e', 'er'], ['e', 'ir'], ['i', 'er'], ['i', 'ir']];
+  const SKIP = new Set(['eu', 'ele', 'ela', 'você', 'nós', 'eles', 'elas', 'vocês', 'a', 'o', 'e', 'de', 'que', 'não', 'se', 'me', 'te', 'nos', 'lhe', 'em', 'um', 'uma', 'para', 'com', 'os', 'as']);
+  const VERBY = /^(to |i[ \/]|you[ \/]|he[ \/]|she[ \/]|it[ \/]|we[ \/]|they[ \/])/i;
+  // has(term) says whether that word is a card in LingQ
+  function lemma(term, meaning, has) {
+    const ws = String(term).toLowerCase().split(/\s+/).filter(Boolean); if (!VERBY.test(meaning || '') && !/^(eu|ele|ela|você|nós|eles|elas|vocês) /i.test(term)) return null;
+    for (const w of ws) {
+      if (SKIP.has(w)) continue; if (back.has(w)) return back.get(w);
+      if (/(ar|er|ir)$/.test(w) && w.length > 3 && ws.length === 1) return w;
+      for (const [end, inf] of ENDS) if (w.endsWith(end) && w.length > end.length + 1) { const L = w.slice(0, -end.length) + inf; if (has(L) && conj(L)?.rows.some(r => r.f === w)) return L; }
+      if (ws.length > 1 && /(ar|er|ir)$/.test(w) && has(w)) return w;
+    }
+    return null;
+  }
+  // rows to show for a card: [{f, p, en, t, have}], have = in LingQ. Unsure verbs keep only the forms LingQ has.
+  function forms(term, meaning, has) { const L = lemma(term, meaning, has), c = L && conj(L); if (!c) return null; const seen = new Set(), rows = [];
+    for (const r of c.rows) { const k = r.f + r.t; if (seen.has(k)) { const o = rows.find(x => x.f === r.f && x.t === r.t); if (o && o.p !== r.p) { o.p = 'eu, você, ele, ela'; o.en = 'I/you/he/she/it'; } continue; } seen.add(k); const have = has(r.f); if (c.sure || have) rows.push({ ...r, have }); }
+    return rows.length ? { L, sure: c.sure, rows } : null; }
+  const hint = r => `${r.en}  ${r.t === 'present' ? '' : '(' + r.t + ')'}`.trim();
+  return { conj, lemma, forms, hint };
+})();
+
+// the verb's other forms, under the answer: in LingQ (edit), or not yet (add)
+let tmD, tm, wa = null; const termMap = () => { if (tmD !== D) { tmD = D; tm = new Map(); D.words.forEach(r => { const k = r[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: r[1], pk: r[4] }); }); (D.more || []).forEach(x => { const k = x[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: x[1], pk: x[2] }); }); } return tm; };
+const addForm = x => `<form class="row" data-form="wnew" style="margin-top:8px"><input type="hidden" name="f" value="${esc(x.f)}"><input type="hidden" name="t" value="${x.t}"><input name="m" class="grow" value="${esc(x.en)} " autocomplete="off" autocapitalize="off" aria-label="Meaning of ${esc(x.f)}"><button class="btn go">Add</button><button class="btn sm" type="button" data-act="wadd" data-f="">Cancel</button></form>`;
+function formsBox(r) {
+  const m = termMap(), f = VB.forms(r[0], r[1], t => m.has(t)); if (!f) return ''; const adds = docs('adds');
+  return `<section style="margin-top:26px"><h2 lang="pt">${esc(f.L)}</h2>${f.rows.map(x => { const c = m.get(x.f), a = !c && adds.find(y => y.term === x.f), off = !c && !a;
+    return `<div class="vw"><span class="grow"><b lang="pt" ${off ? 'style="color:var(--mute);font-weight:400"' : ''}>${esc(x.f)}</b> <small style="display:inline">${esc(x.p)}, ${x.t}</small>${c && c.pk !== r[4] && we === String(c.pk) ? editForm([x.f, c.m, , , c.pk]) : wa === x.f ? addForm(x) : `<small>${c ? (c.m ? esc(c.m) : 'No meaning saved') + (c.pk && c.pk !== r[4] ? ` <button class="pen" data-act="wedit" data-pk="${esc(c.pk)}" aria-label="Edit meaning">✎</button>` : '') : a ? esc(a.meaning) + ' (waiting to sync)' : 'Not in LingQ'}</small>`}</span>${off && wa !== x.f ? `<button class="btn sm" data-act="wadd" data-f="${esc(x.f)}">Add</button>` : ''}</div>`; }).join('')}${f.sure ? '' : '<p class="mute">Only the forms you already have are shown for this verb.</p>'}</section>`;
+}
+ACT.wadd = el => { wa = el.dataset.f || null; we = null; paint(); const i = document.querySelector('[data-form=wnew] [name=m]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
+FORM.wnew = fd => { const f = fd.get('f'), t = fd.get('t'); let m = fd.get('m').trim().slice(0, 150); wa = null; if (m && !/^(I|you\/he\/she\/it|we|you\/they|I\/you\/he\/she\/it)$/.test(m)) { if (t !== 'present' && !m.includes('(')) m += ` (${t})`; put('adds', hid(f), { term: f, meaning: m, at: Date.now(), sent: false }); toast('Added. It goes to LingQ at the next sync.'); } paint(); };
+// change a card's meaning: kept on the phone, sent with the next sync, and on to LingQ
+let we = null;
+const editForm = r => `<form class="row" data-form="wsave" style="margin-top:8px"><input type="hidden" name="pk" value="${esc(r[4])}"><input name="m" class="grow" value="${esc(r[1])}" autocomplete="off" aria-label="Meaning of ${esc(r[0])}"><button class="btn go">Save</button><button class="btn sm" type="button" data-act="wedit" data-pk="">Cancel</button></form>`;
+function applyEdits() { if (!D) return; const e = O().db; for (const k in e) if (k.startsWith('edits/') && e[k].meaning) { const pk = k.slice(6), r = D.words.find(x => String(x[4]) === pk), x = !r && (D.more || []).find(y => String(y[2]) === pk); if (r) r[1] = e[k].meaning; if (x) x[1] = e[k].meaning; } sameMap = null; tmD = null; }
+ACT.wedit = el => { we = el.dataset.pk || null; wa = null; paint(); document.querySelector('[data-form=wsave] [name=m]')?.focus(); };
+FORM.wsave = fd => { const pk = fd.get('pk'), m = fd.get('m').trim().slice(0, 160), x = (D.more || []).find(y => String(y[2]) === pk), r = D.words.find(y => String(y[4]) === pk) || (x && [x[0], x[1]]); we = null; if (r && m && m !== r[1]) { put('edits', pk, { pk: +pk, w: r[0], meaning: m, at: Date.now(), sent: false }); applyEdits(); toast('Saved. It goes to LingQ at the next sync.'); } paint(); };
 function vmark(ok, note) {
   const q = vt.qs[vt.i]; if (q.done) return; Object.assign(q, { done: true, ok, note, to: Math.min(4, Math.max(1, q.l + (ok ? 1 : -1))) });
   vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
@@ -194,7 +268,7 @@ VIEW.today = () => {
 // vocabulary
 let vq = '', vl = 0;
 const vocabRows = () => { const q = fold(vq.trim()); let n = 0; const out = []; for (const r of D.words) { if (vl && lvl(r) !== vl) continue; if (q && !fold(r[0]).includes(q) && !fold(r[1]).includes(q)) continue; n++; if (out.length < 150) out.push(r); } return [n, out]; };
-const vocabList = () => { const [n, l] = vocabRows(); return `<p class="mute">${n.toLocaleString('en-GB')} ${n === 1 ? 'word' : 'words'}${n > l.length ? ', first ' + l.length + ' shown' : ''}</p>${l.map(r => `<div class="vw"><span><b>${esc(r[0])}</b><small>${esc(r[1])}</small></span><i class="lv">${lvl(r)}</i></div>`).join('')}`; };
+const vocabList = () => { const [n, l] = vocabRows(); return `<p class="mute">${n.toLocaleString('en-GB')} ${n === 1 ? 'word' : 'words'}${n > l.length ? ', first ' + l.length + ' shown' : ''}</p>${l.map(r => `<div class="vw"><span><b>${esc(r[0])}</b>${we === String(r[4]) ? editForm(r) : `<small>${esc(r[1])} <button class="pen" data-act="wedit" data-pk="${esc(r[4])}" aria-label="Edit meaning">✎</button></small>`}</span><i class="lv">${lvl(r)}</i></div>`).join('')}`; };
 VIEW.vocab = () => `<input id="vq" type="search" placeholder="Search Portuguese or English" value="${esc(vq)}" aria-label="Search" autocapitalize="off" autocorrect="off">
   <div class="row" style="margin-top:10px;flex-wrap:nowrap">${[1, 2, 3, 4].map(n => `<button class="lv pick" data-act="vlev" data-n="${n}" aria-pressed="${vl === n}" aria-label="Level ${n}">${n}</button>`).join('')}<span class="mute" style="font-size:14px">Words you already know aren’t kept on the phone.</span></div><div id="vlist">${vocabList()}</div>`;
 ACT.vlev = el => { vl = vl === +el.dataset.n ? 0 : +el.dataset.n; paint(); };
@@ -274,7 +348,7 @@ async function sync(loud) {
     }
     const et = localStorage.getItem('dchq-etag'), r = await fetch(API + 'copy.enc', { headers: { ...H, Accept: 'application/vnd.github.raw+json', ...(et && D ? { 'If-None-Match': et } : {}) }, cache: 'no-store' });
     if (r.status === 200) { const d = JSON.parse(await unlock(await r.arrayBuffer(), c.pass)); if (d.v !== 1) throw new Error('copy');
-      await kvSet('copy', d); D = d; sameMap = null; P = P.filter(p => !(d.seen || []).includes(p.name)); saveP(); if (r.headers.get('etag')) localStorage.setItem('dchq-etag', r.headers.get('etag')); }
+      await kvSet('copy', d); D = d; sameMap = null; P = P.filter(p => !(d.seen || []).includes(p.name)); saveP(); applyEdits(); if (r.headers.get('etag')) localStorage.setItem('dchq-etag', r.headers.get('etag')); }
     else if (r.status !== 304) throw new Error(r.status === 401 || r.status === 403 ? 'key' : r.status === 404 ? 'none' : 'get ' + r.status);
     syncAt = Date.now(); localStorage.setItem('dchq-synced', syncAt); syncState = ''; if (loud) toast('Synced.');
   } catch (e) { console.error('sync', e.name, e.message); syncState = e.message === 'key' ? 'GitHub didn’t accept the key. Check it in DCHQ, Settings, Offline.' : e.message === 'none' ? 'No copy has been uploaded yet. Try again in a few minutes.' : e.name === 'OperationError' ? 'The passphrase doesn’t match. Check it in DCHQ, Settings, Offline.' : 'Couldn’t sync just now. I’ll try again.'; if (loud) toast(syncState); }
@@ -285,7 +359,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 async function takeCopy(text) {
   let d; try { d = JSON.parse(text); } catch { toast('That isn’t a DCHQ copy.'); return; }
   if (!d || d.v !== 1 || !Array.isArray(d.words) || !Array.isArray(d.tasks)) { toast('That isn’t a DCHQ copy.'); return; }
-  await kvSet('copy', d); D = d; sameMap = null; vt = null; toast('Copy loaded. You can go offline now.'); paint();
+  await kvSet('copy', d); D = d; sameMap = null; vt = null; applyEdits(); toast('Copy loaded. You can go offline now.'); paint();
 }
 document.addEventListener('change', async e => { if (e.target.id === 'file' && e.target.files[0]) takeCopy(await e.target.files[0].text()); });
 ACT.paste = async () => { try { takeCopy(await navigator.clipboard.readText()); } catch { const t = prompt('Paste the copy here'); if (t) takeCopy(t); } };
@@ -299,7 +373,7 @@ ACT.clearq = () => { if (!confirm('Clear the changes on this phone? Only do this
 addEventListener('message', e => { if (e.data?.dchqCopy) takeCopy(typeof e.data.dchqCopy === 'string' ? e.data.dchqCopy : JSON.stringify(e.data.dchqCopy)); });
 if (window.opener) try { window.opener.postMessage({ dchqReady: 1 }, '*'); } catch {}
 
-(async () => { try { D = await kvGet('copy') || null; } catch {} paint(); sync();
+(async () => { try { D = await kvGet('copy') || null; } catch {} applyEdits(); paint(); sync();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { const s = $('#swstat'); if (s) s.textContent = 'Ready to work with no signal.'; }).catch(() => {});
   navigator.storage?.persist?.(); })();
 </script>
