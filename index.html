@@ -118,7 +118,7 @@ function drawVt() {
   const d = q.done, gap = q.r[2] ? q.r[2].replace(new RegExp(reEsc(q.r[0]), 'giu'), '_____') : '';
   return `<p class="mute">${vt.i + 1} of ${vt.qs.length}, level ${q.l}</p><h2 class="big" style="color:var(--ink)">${esc(q.r[1])}</h2>
     ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>` : ''}
-    ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.` : `Level ${q.l} to ${q.to}.`}</p>${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
+    ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}${q.miss ? esc(q.miss) : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.` : `Level ${q.l} to ${q.to}.`}</p>${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
       : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
     ${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
 }
@@ -203,12 +203,15 @@ function vmark(ok, note) {
 }
 const SPOKEN = { 'tá': 'está', 'tô': 'estou', 'tás': 'estás', 'tão': 'estão', 'tamos': 'estamos', 'tamo': 'estamos', 'tava': 'estava', 'tavas': 'estavas', 'tavam': 'estavam', 'távamos': 'estávamos', 'tavamos': 'estávamos', 'pra': 'para', 'pro': 'para o', 'pros': 'para os', 'pras': 'para as', 'cê': 'você', 'cês': 'vocês', 'né': 'não é' };
 const spoken = s => s.split(' ').map(x => SPOKEN[x] || x).join(' ');
-const nopron = s => { const t = spoken(fold(s)).replace(/^(eu|tu|voce|ele|ela|nos|a gente|voces|eles|elas) +/, ''); return t || s; };
+let SPF; const loose = s => { SPF = SPF || Object.fromEntries(Object.entries(SPOKEN).map(([k, v]) => [fold(k), fold(v)])); return fold(s).split(' ').map(x => SPF[x] || x).join(' '); };
+const nopron = s => { const t = loose(s).replace(/^(eu|tu|voce|ele|ela|nos|a gente|voces|eles|elas) +/, ''); return t || loose(s); };
+const missed = (a, w) => { const A = nopron(a).split(' '), W = nopron(w).split(' '), m = W.filter(x => { const i = A.indexOf(x); if (i < 0) return true; A.splice(i, 1); return false; }); return !m.length || m.length === W.length ? '' : A.length ? `The part to fix is “${m.join(' ')}”. ` : `You left out “${m.join(' ')}”. `; };
 FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace(/[.!?…]+$/, '').replace(/\s+/g, ' ').trim(), q = vt.qs[vt.i], a = bare(fd.get('a')), w = bare(q.r[0]); if (!a) return;
   if (a === w) vmark(true); else if (fold(a) === fold(w)) vmark(true, `Right, but mind the accents: “${esc(q.r[0])}”.`);
   else if (spoken(a) === spoken(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
+  else if (loose(a) === loose(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
   else if (nopron(a) === nopron(w)) vmark(true, `Right. The card is “${esc(q.r[0])}”.`);
-  else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that means the same. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); vmark(false); } };
+  else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that means the same. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); q.miss = missed(a, w); vmark(false); } };
 ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
 ACT.vskip = () => vmark(false);
 ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
