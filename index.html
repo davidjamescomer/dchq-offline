@@ -122,7 +122,8 @@ ACT.rlv = el => { const k = +el.dataset.k; rlv.has(k) ? rlv.delete(k) : rlv.add(
 ACT.rkind = el => { rkind = rkind === el.dataset.k ? '' : el.dataset.k; localStorage.setItem('dchq-rkind', rkind); paint(); };
 function dueWords() { const now = Date.now(), ot = O().tested, seen = r => ot[hid(r[0])] || D.tested?.[hid(r[0])], lvl = r => seen(r)?.level || +r[3] || 1; return D.words.filter(r => r[1] && lvl(r) < 5 && (!rlv.size || rlv.has(lvl(r))) && (!rkind || kindOf(r) === rkind)).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
 let vt = null, sameMap = null;
-const sameAs = r => { if (!sameMap) { sameMap = new Map(); D.words.forEach(x => { if (x[1]) { const k = fold(x[1]).trim(); (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0]); } }); } return sameMap.get(fold(r[1]).trim()) || []; };
+const mkeys = m => { m = fold(m).trim(); const t = m.match(/\(([^()]*)\)\s*$/), lab = t ? t[1].trim() : ''; return [...new Set((t ? m.slice(0, t.index) : m).replace(/\([^()]*\)/g, ' ').split(/[;,]/).map(g => g.replace(/\s+/g, ' ').trim()).filter(Boolean).map(g => g + '|' + lab))]; };
+const sameAs = r => { if (!sameMap) { sameMap = new Map(); [...D.words, ...(D.more || [])].forEach(x => { if (x[1]) mkeys(x[1]).forEach(k => (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0])); }); } return mkeys(r[1]).flatMap(k => sameMap.get(k) || []); };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 VIEW.review = () => {
   if (vt) return drawVt();
@@ -231,7 +232,7 @@ FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace
   else if (spoken(a) === spoken(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
   else if (loose(a) === loose(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
   else if (nopron(a) === nopron(w)) vmark(true, `Right. The card is “${esc(q.r[0])}”.`);
-  else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that means the same. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); q.miss = missed(a, w); vmark(false); } };
+  else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that fits too. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); q.miss = missed(a, w); vmark(false); } };
 ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
 ACT.vskip = () => vmark(false);
 ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
