@@ -37,7 +37,7 @@ ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:fle
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:6px;max-width:88vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}#toast.on{opacity:1}
 .vw,.fr{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.vw small,.fr small{display:block}.vw small{color:var(--mute)}.fr input{width:120px;flex:none}.fr a{color:var(--btn);font-weight:600;overflow-wrap:anywhere}
 .lv{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font:600 14px Johnston,system-ui;font-style:normal;background:var(--bg);color:var(--ink);padding:0}.lv.pick{width:40px;height:40px;cursor:pointer}.lv.pick[aria-pressed=true]{background:var(--ink);color:var(--bg)}details summary{cursor:pointer}.pen{background:none;border:0;color:var(--mute);font-size:18px;line-height:1;padding:2px 10px;cursor:pointer}
-.yes{display:flex;gap:8px}.yes .btn[aria-pressed=true]{background:var(--btn);color:#fff}
+.rk{border-radius:20px;border-color:var(--ink);color:var(--ink);background:var(--bg);padding:0 12px;min-height:40px}.rk[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.yes{display:flex;gap:8px}.yes .btn[aria-pressed=true]{background:var(--btn);color:#fff}
 </style>
 </head>
 <body>
@@ -114,14 +114,19 @@ const FORM = {};
 const GAP = [0, 1, 3, 7, 21], DAY = 864e5, mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const seen = r => O().tested[hid(r[0])] || D.tested?.[hid(r[0])];
 const lvl = r => seen(r)?.level || +r[3] || 1;
-function dueWords() { const now = Date.now(), ot = O().tested, seen = r => ot[hid(r[0])] || D.tested?.[hid(r[0])], lvl = r => seen(r)?.level || +r[3] || 1; return D.words.filter(r => r[1] && lvl(r) < 5).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
+const KPRE = new Set('de do da dos das a à ao às aos em no na nos nas por pelo pela pelos pelas com sem até acima abaixo além apesar antes depois desde sob sobre para pra pro perante após entre contra conforme segundo durante'.split(' '));
+const kindOf = r => r[6] || (() => { const w = String(r[0]).trim().split(/\s+/); return w.length < 2 || (w.length <= 3 && KPRE.has(w[0].toLowerCase())) ? 'w' : 'p'; })();
+let rlv = new Set(), rkind = ''; try { rlv = new Set(JSON.parse(localStorage.getItem('dchq-rlv') || '[]')); rkind = localStorage.getItem('dchq-rkind') || ''; } catch {}
+ACT.rlv = el => { const k = +el.dataset.k; rlv.has(k) ? rlv.delete(k) : rlv.add(k); localStorage.setItem('dchq-rlv', JSON.stringify([...rlv])); paint(); };
+ACT.rkind = el => { rkind = rkind === el.dataset.k ? '' : el.dataset.k; localStorage.setItem('dchq-rkind', rkind); paint(); };
+function dueWords() { const now = Date.now(), ot = O().tested, seen = r => ot[hid(r[0])] || D.tested?.[hid(r[0])], lvl = r => seen(r)?.level || +r[3] || 1; return D.words.filter(r => r[1] && lvl(r) < 5 && (!rlv.size || rlv.has(lvl(r))) && (!rkind || kindOf(r) === rkind)).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
 let vt = null, sameMap = null;
 const sameAs = r => { if (!sameMap) { sameMap = new Map(); D.words.forEach(x => { if (x[1]) { const k = fold(x[1]).trim(); (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0]); } }); } return sameMap.get(fold(r[1]).trim()) || []; };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 VIEW.review = () => {
   if (vt) return drawVt();
   const due = dueWords().length, wait = Object.keys(Q.tested).length;
-  return `<p><b class="big">${due.toLocaleString('en-GB')}</b><br>words are due a review. I show the English and you write the Portuguese.</p><div class="row">${[10, 20, 40].map((k, i) => `<button class="btn ${i ? '' : 'go'}" data-act="vstart" data-n="${k}" ${due ? '' : 'disabled'}>Review ${k}</button>`).join('')}</div>${wait ? `<p class="mute">${wait} ${wait > 1 ? 'results are' : 'result is'} waiting to go back to DCHQ.</p>` : ''}`;
+  return `<p><b class="big">${due.toLocaleString('en-GB')}</b><br>${rkind === 'p' ? 'phrases' : rkind === 'w' ? 'words' : 'words and phrases'}${rlv.size ? ' at level ' + [...rlv].sort().join(', ') : ''} are due a review. I show the English and you write the Portuguese.</p><div class="row" style="margin-bottom:14px;gap:6px;flex-wrap:nowrap">${[1, 2, 3, 4].map(k => `<button class="lv pick" data-act="rlv" data-k="${k}" aria-pressed="${rlv.has(k)}" aria-label="Level ${k}">${k}</button>`).join('')}${[['w', 'Words'], ['p', 'Phrases']].map(([k, n]) => `<button class="btn sm rk" data-act="rkind" data-k="${k}" aria-pressed="${rkind === k}">${n}</button>`).join('')}</div><div class="row">${[10, 20, 40].map((k, i) => `<button class="btn ${i ? '' : 'go'}" data-act="vstart" data-n="${k}" ${due ? '' : 'disabled'}>Review ${k}</button>`).join('')}</div>${wait ? `<p class="mute">${wait} ${wait > 1 ? 'results are' : 'result is'} waiting to go back to DCHQ.</p>` : ''}`;
 };
 ACT.vstart = el => { const pick = mix(dueWords().slice(0, el.dataset.n * 2)).slice(0, +el.dataset.n).map(x => x.r); if (!pick.length) return; vt = { i: 0, log: [], qs: pick.map(r => ({ r, l: lvl(r) })) }; paint(); $('#vans')?.focus(); };
 function drawVt() {
