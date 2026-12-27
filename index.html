@@ -69,6 +69,18 @@ let toastT; const toast = m => { const t = $('#toast'); t.textContent = m; t.cla
 const idb = () => new Promise((ok, no) => { const r = indexedDB.open('dchq', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const kvGet = async k => { const d = await idb(); return new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
 const kvSet = async (k, v) => { const d = await idb(); return new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); };
+// Card notes come in 32 locked files; each is kept in IndexedDB once fetched.
+let NC = {}, notesBusy = false;
+const nsha = () => { try { return JSON.parse(localStorage.getItem('dchq-nsha') || '{}'); } catch { return {}; } };
+async function noteFor(pk) { const k = pk % 32; if (!(k in NC)) NC[k] = (await kvGet('n' + k).catch(() => null)) || null; return NC[k] ? (NC[k][pk] || '') : null; }
+async function syncNotes(H, pass) { if (notesBusy || !D?.notes) return; notesBusy = true;
+  try { for (const k of Object.keys(D.notes)) { const have = nsha(); if (have[k] === D.notes[k]) continue;
+      const r = await fetch(API + 'notes/' + String(k).padStart(2, '0') + '.enc', { headers: { ...H, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' }); if (!r.ok) break;
+      const o = JSON.parse(await unlock(await r.arrayBuffer(), pass)); await kvSet('n' + k, o); NC[k] = o; have[k] = D.notes[k]; localStorage.setItem('dchq-nsha', JSON.stringify(have)); }
+  } catch (e) { console.error('notes', e.name, e.message); }
+  notesBusy = false; if (vt && vt.qs[vt.i]?.done && vt.qs[vt.i].notes == null) showNote(vt.qs[vt.i]); }
+async function showNote(q) { if (!q.r[4]) { q.notes = ''; return; } const n = await noteFor(+q.r[4]); if (n == null) return; q.notes = n; if (vt && vt.qs[vt.i] === q && !document.activeElement?.matches?.('input,textarea')) paint(); }
+const notesLeft = () => D?.notes ? Object.keys(D.notes).filter(k => nsha()[k] !== D.notes[k]).length : 0;
 let D = null; // the copy from DCHQ
 const Q0 = () => ({ tested: {}, done: [], add: [], journal: {}, db: {} });
 let Q = Q0(); try { Q = { ...Q0(), ...JSON.parse(localStorage.getItem('dchq-q') || '{}') }; } catch {}
@@ -120,7 +132,7 @@ function drawVt() {
     ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>` : ''}
     ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}${q.miss ? esc(q.miss) : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.` : `Level ${q.l} to ${q.to}.`}</p>${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
       : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
-    ${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
+    ${d ? cardBack(q) : ''}${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
 }
 // Verb forms: given a card, find its verb and list the other forms (Brazilian use: no tu or vós).
 // Shared by DCHQ and the phone app. Regular -ar verbs and 15 common irregular verbs are built in full.
@@ -183,6 +195,8 @@ const VB = (() => {
 // the verb's other forms, under the answer: in LingQ (edit), or not yet (add)
 let tmD, tm, wa = null; const termMap = () => { if (tmD !== D) { tmD = D; tm = new Map(); D.words.forEach(r => { const k = r[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: r[1], pk: r[4] }); }); (D.more || []).forEach(x => { const k = x[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: x[1], pk: x[2] }); }); } return tm; };
 const addForm = x => `<form class="row" data-form="wnew" style="margin-top:8px"><input type="hidden" name="f" value="${esc(x.f)}"><input type="hidden" name="t" value="${x.t}"><input name="m" class="grow" value="${esc(x.en)} " autocomplete="off" autocapitalize="off" aria-label="Meaning of ${esc(x.f)}"><button class="btn go">Add</button><button class="btn sm" type="button" data-act="wadd" data-f="">Cancel</button></form>`;
+function cardBack(q) { const r = q.r, n = q.notes;
+  return `<div class="card"><h2 lang="pt" style="margin:0 0 4px">${esc(r[0])}</h2><p style="margin:0 0 10px">${esc(r[1])}</p>${n ? `<div lang="pt" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(n)}</div>` : `<p class="mute" style="margin:0">${n === '' ? 'This card has no notes.' : notesLeft() ? 'The notes are still downloading. Open Sync with signal to fetch them.' : 'No notes found for this card.'}</p>`}</div>`; }
 function formsBox(r) {
   const m = termMap(), f = VB.forms(r[0], r[1], t => m.has(t)); if (!f) return ''; const adds = docs('adds');
   return `<section style="margin-top:26px"><h2 lang="pt">${esc(f.L)}</h2>${f.rows.map(x => { const c = m.get(x.f), a = !c && adds.find(y => y.term === x.f), off = !c && !a;
@@ -199,7 +213,7 @@ FORM.wsave = fd => { const pk = fd.get('pk'), m = fd.get('m').trim().slice(0, 16
 function vmark(ok, note) {
   const q = vt.qs[vt.i]; if (q.done) return; Object.assign(q, { done: true, ok, note, to: Math.min(4, Math.max(1, q.l + (ok ? 1 : -1))) });
   vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
-  Q.tested[id] = { w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now(), right: (was.right || 0) + ok, wrong: (was.wrong || 0) + !ok }; saveQ(); paint(); $('#vnext')?.focus();
+  Q.tested[id] = { w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now(), right: (was.right || 0) + ok, wrong: (was.wrong || 0) + !ok }; saveQ(); paint(); $('#vnext')?.focus(); showNote(q);
 }
 const SPOKEN = { 'tá': 'está', 'tô': 'estou', 'tás': 'estás', 'tão': 'estão', 'tamos': 'estamos', 'tamo': 'estamos', 'tava': 'estava', 'tavas': 'estavas', 'tavam': 'estavam', 'távamos': 'estávamos', 'tavamos': 'estávamos', 'pra': 'para', 'pro': 'para o', 'pros': 'para os', 'pras': 'para as', 'cê': 'você', 'cês': 'vocês', 'né': 'não é' };
 const spoken = s => s.split(' ').map(x => SPOKEN[x] || x).join(' ');
@@ -355,7 +369,7 @@ async function sync(loud) {
     if (r.status === 200) { const d = JSON.parse(await unlock(await r.arrayBuffer(), c.pass)); if (d.v !== 1) throw new Error('copy');
       await kvSet('copy', d); D = d; sameMap = null; P = P.filter(p => !(d.seen || []).includes(p.name)); saveP(); applyEdits(); if (r.headers.get('etag')) localStorage.setItem('dchq-etag', r.headers.get('etag')); }
     else if (r.status !== 304) throw new Error(r.status === 401 || r.status === 403 ? 'key' : r.status === 404 ? 'none' : 'get ' + r.status);
-    syncAt = Date.now(); localStorage.setItem('dchq-synced', syncAt); syncState = ''; if (loud) toast('Synced.');
+    syncAt = Date.now(); localStorage.setItem('dchq-synced', syncAt); syncState = ''; if (loud) toast('Synced.'); syncNotes(H, c.pass);
   } catch (e) { console.error('sync', e.name, e.message); syncState = e.message === 'key' ? 'GitHub didn’t accept the key. Check it in DCHQ, Settings, Offline.' : e.message === 'none' ? 'No copy has been uploaded yet. Try again in a few minutes.' : e.name === 'OperationError' ? 'The passphrase doesn’t match. Check it in DCHQ, Settings, Offline.' : 'Couldn’t sync just now. I’ll try again.'; if (loud) toast(syncState); }
   syncing = false; if (!vt && !document.activeElement?.matches?.('input,textarea')) paint(); else shell();
 }
