@@ -39,6 +39,9 @@ ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:fle
 .vw,.fr{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.vw small,.fr small{display:block}.vw small{color:var(--mute)}.fr input{width:120px;flex:none}.fr a{color:var(--btn);font-weight:600;overflow-wrap:anywhere}
 .lv{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font:600 14px Johnston,system-ui;font-style:normal;background:var(--bg);color:var(--ink);padding:0}.lv.pick{width:40px;height:40px;cursor:pointer}.lv.pick[aria-pressed=true]{background:var(--ink);color:var(--bg)}details summary{cursor:pointer}.pen{background:none;border:0;color:var(--mute);font-size:18px;line-height:1;padding:2px 10px;cursor:pointer}
 .rk{border-radius:20px;border-color:var(--ink);color:var(--ink);background:var(--bg);padding:0 12px;min-height:40px}.rk[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.yes{display:flex;gap:8px}.yes .btn[aria-pressed=true]{background:var(--btn);color:#fff}
+.res{display:flex;gap:14px;align-items:center;border-radius:12px;padding:14px 16px;margin:16px 0 14px;color:#fff;width:100%;box-sizing:border-box}.res.ok{background:#007d32}.res.no{background:#c8201c}.res.alt{background:#a85d00}.res i{flex:none;width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:22px}.res.ok i{color:#007d32}.res.no i{color:#c8201c}.res.alt i{color:#a85d00}.res b{display:block;font-size:22px;line-height:1.2}.res small{display:block;font-size:15px;font-weight:400;margin-top:2px}
+.pws{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 12px;width:100%}.pw{display:grid;gap:4px;justify-items:start}.pw small{font-size:13px}.pill{display:inline-flex;gap:8px;align-items:center;border:2px solid var(--ink);border-radius:999px;background:var(--bg);color:var(--ink);padding:6px 18px;min-height:46px;font:inherit;font-size:22px;font-weight:600;cursor:pointer}.pill.off{border-color:var(--line);color:var(--mute);cursor:default;font-weight:400}
+dialog{border:0;border-radius:14px;padding:22px;width:min(92vw,520px);max-height:84dvh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
@@ -46,6 +49,7 @@ ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:fle
 <main id="main"></main>
 <nav id="nav"></nav>
 <div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
 <script>
 // DCHQ Offline: a copy of DCHQ that works with no signal. All data stays on this device.
 const $ = s => document.querySelector(s);
@@ -138,7 +142,7 @@ function drawVt() {
   const d = q.done, gap = q.r[2] ? q.r[2].replace(new RegExp(reEsc(q.r[0]), 'giu'), '_____') : '';
   return `<p class="mute">${vt.i + 1} of ${vt.qs.length}, level ${q.l}</p><h2 class="big" style="color:var(--ink)">${esc(q.r[1])}</h2>
     ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>` : ''}
-    ${d ? `<p class="${q.ok ? '' : 'late'}" style="font-weight:600">${q.ok ? (q.note || `Right, “${esc(q.r[0])}”.`) : `${q.said ? `You wrote “${esc(q.said)}”. ` : ''}${q.miss ? esc(q.miss) : ''}${q.other ? `“${esc(q.other[0])}” is another of your cards: ${esc(q.other[1])}. ` : ''}It’s “${esc(q.r[0])}”.`} ${q.to === q.l ? `Stays at level ${q.l}.${q.once ? ' One more right answer this session moves it up.' : ''}` : `Level ${q.l} to ${q.to}.`}</p>${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
+    ${d ? `${resBox(q)}${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
       : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
     ${d ? cardBack(q) : ''}${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
 }
@@ -204,6 +208,18 @@ const VB = (() => {
 let tmD, tm, wa = null; const termMap = () => { if (tmD !== D) { tmD = D; tm = new Map(); D.words.forEach(r => { const k = r[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: r[1], pk: r[4] }); }); (D.more || []).forEach(x => { const k = x[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: x[1], pk: x[2] }); }); } return tm; };
 const addForm = x => `<form class="row" data-form="wnew" style="margin-top:8px"><input type="hidden" name="f" value="${esc(x.f)}"><input type="hidden" name="t" value="${x.t}"><input name="m" class="grow" value="${esc(x.en)} " autocomplete="off" autocapitalize="off" aria-label="Meaning of ${esc(x.f)}"><button class="btn go">Add</button><button class="btn sm" type="button" data-act="wadd" data-f="">Cancel</button></form>`;
 ACT.vset = el => { const q = vt?.qs[vt.i]; if (!q?.done) return; q.to = +el.dataset.k; const lg = vt.log.find(x => x.r === q.r); if (lg) lg.to = q.to; const id = hid(q.r[0]); Q.tested[id] = { ...(Q.tested[id] || {}), w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now() }; saveQ(); paint(); };
+// the answer reveal: a coloured bar that says right or wrong at a glance, then the word as a pill that opens its card
+const wordPill = (w, lab, tap = true) => `<span class="pw"><small class="mute">${lab}</small>${tap ? `<button class="pill" lang="pt" data-act="wcard" data-w="${esc(w)}">${esc(w)} <span aria-hidden="true">›</span></button>` : `<span class="pill off" lang="pt">${esc(w)}</span>`}</span>`;
+function resBox(q) {
+  const k = q.ok ? (q.alt ? 'alt' : 'ok') : 'no', head = k === 'ok' ? 'Right' : k === 'alt' ? 'That fits too' : q.said ? 'Not quite' : 'Here it is';
+  const sub = k === 'ok' ? (q.note || '') : k === 'alt' ? 'It’s another of your cards with this meaning, so this card’s level doesn’t move.' : (q.miss || '');
+  const lev = q.alt ? '' : q.to === q.l ? `Stays at level ${q.l}.${q.once ? ' One more right answer this session moves it up.' : ''}` : `Level ${q.l} to ${q.to}.`;
+  return `<div class="res ${k}" role="status"><i aria-hidden="true">${k === 'no' ? '✕' : '✓'}</i><span><b>${head}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div><div class="pws">${wordPill(q.r[0], k === 'ok' ? 'The card' : 'This card is')}${q.said && k !== 'ok' ? wordPill(q.other ? q.other[0] : q.said, 'You wrote', !!q.other) : ''}</div>${lev ? `<p class="mute" style="margin:0 0 12px">${lev}</p>` : ''}`;
+}
+ACT.wcard = async el => { const w = el.dataset.w, r = D.words.find(x => x[0] === w), m = !r && (D.more || []).find(x => x[0] === w); if (!r && !m) return; const pk = r ? r[4] : m[2], d = $('#dlg');
+  d.innerHTML = `<p class="mute" style="margin:0 0 4px">${r ? 'Level ' + lvl(r) : 'Known'}</p><h2 lang="pt" style="margin:0 0 6px;font-size:30px;color:var(--ink)">${esc(w)}</h2><p style="margin:0 0 12px;font-size:20px">${esc((r || m)[1] || 'No meaning saved')}</p>${r && r[2] ? `<p lang="pt" class="mute" style="margin:0 0 12px;font-style:italic">${esc(r[2])}</p>` : ''}<div id="wc-n" lang="pt" class="mute" style="white-space:pre-wrap;overflow-wrap:anywhere"></div><p style="margin:16px 0 0"><button class="btn go" data-act="close">Close</button></p>`; if (!d.open) d.showModal();
+  if (!r || !pk) return; const t = await noteFor(+pk), b = $('#wc-n'); if (b && t) { b.textContent = t; b.classList.remove('mute'); } };
+ACT.close = () => $('#dlg').close();
 function tipBox(q) { if (q.ok || !q.mid) return ''; const t = docs('misses').find(m => m.id === q.mid)?.tip; return `<div class="card"><h3 style="margin:0 0 6px">Telling them apart</h3>${t ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t)}</div>` : '<p class="mute" style="margin:0">Claude writes a note on this mix-up at the next sync. You’ll find it under Mix-ups on the Review page.</p>'}</div>`; }
 function cardBack(q) { const r = q.r, n = q.notes;
   return tipBox(q) + `<div class="card"><h2 lang="pt" style="margin:0 0 4px">${esc(r[0])}</h2><p style="margin:0 0 10px">${esc(r[1])}</p>${r[2] ? `<p lang="pt" class="mute" style="margin:0 0 10px;font-style:italic">${esc(r[2])}</p>` : ''}<div class="row" role="group" aria-label="Set the level" style="gap:8px;margin:0 0 12px;flex-wrap:nowrap">${[1, 2, 3, 4, 5].map(k => `<button class="lv pick" style="width:40px;height:40px;font-size:16px" data-act="vset" data-k="${k}" aria-pressed="${q.to === k}" aria-label="${k === 5 ? 'Known' : 'Level ' + k}">${k === 5 ? '✓' : k}</button>`).join('')}</div>${n ? `<div lang="pt" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(n)}</div>` : `<p class="mute" style="margin:0">${n === '' ? 'This card has no notes.' : notesLeft() ? 'The notes are still downloading. Open Sync with signal to fetch them.' : 'No notes found for this card.'}</p>`}</div>`; }
@@ -220,9 +236,10 @@ const editForm = r => `<form class="row" data-form="wsave" style="margin-top:8px
 function applyEdits() { if (!D) return; const e = O().db; for (const k in e) if (k.startsWith('edits/') && e[k].meaning) { const pk = k.slice(6), r = D.words.find(x => String(x[4]) === pk), x = !r && (D.more || []).find(y => String(y[2]) === pk); if (r) r[1] = e[k].meaning; if (x) x[1] = e[k].meaning; } sameMap = null; tmD = null; }
 ACT.wedit = el => { we = el.dataset.pk || null; wa = null; paint(); document.querySelector('[data-form=wsave] [name=m]')?.focus(); };
 FORM.wsave = fd => { const pk = fd.get('pk'), m = fd.get('m').trim().slice(0, 160), x = (D.more || []).find(y => String(y[2]) === pk), r = D.words.find(y => String(y[4]) === pk) || (x && [x[0], x[1]]); we = null; if (r && m && m !== r[1]) { put('edits', pk, { pk: +pk, w: r[0], meaning: m, at: Date.now(), sent: false }); applyEdits(); toast('Saved. It goes to LingQ at the next sync.'); } paint(); };
-function vmark(ok, note) {
-  const q = vt.qs[vt.i]; if (q.done) return; const rn = ok ? (vt.right[q.r[0]] = (vt.right[q.r[0]] || 0) + 1) : 0; Object.assign(q, { done: true, ok, note, once: ok && rn < 2 && q.l < 4, to: ok && rn >= 2 ? Math.min(4, q.l + 1) : q.l });
+function vmark(ok, note, alt) {
+  const q = vt.qs[vt.i]; if (q.done) return; const rn = alt ? 0 : ok ? (vt.right[q.r[0]] = (vt.right[q.r[0]] || 0) + 1) : 0; Object.assign(q, { done: true, ok, note, alt: !!alt, once: ok && !alt && rn < 2 && q.l < 4, to: ok && rn >= 2 ? Math.min(4, q.l + 1) : q.l });
   vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
+  if (alt) { paint(); $('#vnext')?.focus(); showNote(q); return; } // a different card was given: accepted, but no result saved and the level stays (David, 28 Dec 2026)
   Q.tested[id] = { w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now(), right: (was.right || 0) + ok, wrong: (was.wrong || 0) + !ok }; saveQ(); paint(); $('#vnext')?.focus(); showNote(q);
 }
 const SPOKEN = { 'tá': 'está', 'tô': 'estou', 'tás': 'estás', 'tão': 'estão', 'tamos': 'estamos', 'tamo': 'estamos', 'tava': 'estava', 'tavas': 'estavas', 'tavam': 'estavam', 'távamos': 'estávamos', 'tavamos': 'estávamos', 'pra': 'para', 'pro': 'para o', 'pros': 'para os', 'pras': 'para as', 'cê': 'você', 'cês': 'vocês', 'né': 'não é' };
@@ -231,11 +248,11 @@ let SPF; const loose = s => { SPF = SPF || Object.fromEntries(Object.entries(SPO
 const nopron = s => { const t = loose(s).replace(/^(eu|tu|voce|ele|ela|nos|a gente|voces|eles|elas) +/, ''); return t || loose(s); };
 const missed = (a, w) => { const A = nopron(a).split(' '), W = nopron(w).split(' '), m = W.filter(x => { const i = A.indexOf(x); if (i < 0) return true; A.splice(i, 1); return false; }); return !m.length || m.length === W.length ? '' : A.length ? `The part to fix is “${m.join(' ')}”. ` : `You left out “${m.join(' ')}”. `; };
 FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace(/[.!?…]+$/, '').replace(/\s+/g, ' ').trim(), q = vt.qs[vt.i], a = bare(fd.get('a')), w = bare(q.r[0]); if (!a) return;
-  if (a === w) vmark(true); else if (fold(a) === fold(w)) vmark(true, `Right, but mind the accents: “${esc(q.r[0])}”.`);
-  else if (spoken(a) === spoken(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
-  else if (loose(a) === loose(w)) vmark(true, `Right, that’s the spoken form. This card was “${esc(q.r[0])}”.`);
-  else if (nopron(a) === nopron(w)) vmark(true, `Right. The card is “${esc(q.r[0])}”.`);
-  else if (sameAs(q.r).some(x => bare(x) === a)) vmark(true, `Right, that fits too. This card was “${esc(q.r[0])}”.`); else { q.said = fd.get('a').trim(); q.miss = missed(a, w); const o = D.words.find(x => bare(x[0]) === a) || (D.more || []).find(x => bare(x[0]) === a); q.other = o && o[1] ? o : null; const mid = 'm' + hid(fold(q.said) + '|' + q.r[0]); q.mid = mid; if (!docs('misses').some(m => m.id === mid)) put('misses', mid, { said: q.said, term: q.r[0], en: q.r[1], at: Date.now() }); vmark(false); } };
+  if (a === w) vmark(true); else if (fold(a) === fold(w)) vmark(true, 'Mind the accents.');
+  else if (spoken(a) === spoken(w)) vmark(true, 'That’s the spoken form.');
+  else if (loose(a) === loose(w)) vmark(true, 'That’s the spoken form.');
+  else if (nopron(a) === nopron(w)) vmark(true);
+  else if (sameAs(q.r).some(x => bare(x) === a)) { q.said = fd.get('a').trim(); q.other = D.words.find(x => bare(x[0]) === a) || (D.more || []).find(x => bare(x[0]) === a) || null; vmark(true, '', true); } else { q.said = fd.get('a').trim(); q.miss = missed(a, w); const o = D.words.find(x => bare(x[0]) === a) || (D.more || []).find(x => bare(x[0]) === a); q.other = o && o[1] ? o : null; const mid = 'm' + hid(fold(q.said) + '|' + q.r[0]); q.mid = mid; if (!docs('misses').some(m => m.id === mid)) put('misses', mid, { said: q.said, term: q.r[0], en: q.r[1], at: Date.now() }); vmark(false); } };
 ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
 ACT.vskip = () => vmark(false);
 ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
