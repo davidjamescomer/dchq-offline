@@ -141,7 +141,7 @@ function drawVt() {
   if (!q) { const ok = vt.log.filter(x => x.ok).length; return `<h2>${ok} out of ${vt.log.length}</h2><ul>${vt.log.map(x => `<li class="t"><span class="grow"><b lang="pt">${esc(x.r[0])}</b><br>${esc(x.r[1])}</span><span class="${x.ok ? '' : 'late'}">${x.from === x.to ? 'Stays at ' + x.to : x.from + ' to ' + x.to}</span></li>`).join('')}</ul><p><button class="btn go" data-act="tend">Finish</button></p>`; }
   const d = q.done, gap = q.r[2] ? q.r[2].replace(new RegExp(reEsc(q.r[0]), 'giu'), '_____') : '';
   return `<p class="mute">${vt.i + 1} of ${vt.qs.length}, level ${q.l}</p><h2 class="big" style="color:var(--ink)">${esc(q.r[1])}</h2>
-    ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>` : ''}
+    ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>${etyLine(q)}` : ''}
     ${d ? `${resBox(q)}${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
       : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
     ${d ? cardBack(q) : ''}${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
@@ -208,12 +208,15 @@ const VB = (() => {
 let tmD, tm, wa = null; const termMap = () => { if (tmD !== D) { tmD = D; tm = new Map(); D.words.forEach(r => { const k = r[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: r[1], pk: r[4] }); }); (D.more || []).forEach(x => { const k = x[0].toLowerCase(); if (!tm.has(k)) tm.set(k, { m: x[1], pk: x[2] }); }); } return tm; };
 const addForm = x => `<form class="row" data-form="wnew" style="margin-top:8px"><input type="hidden" name="f" value="${esc(x.f)}"><input type="hidden" name="t" value="${x.t}"><input name="m" class="grow" value="${esc(x.en)} " autocomplete="off" autocapitalize="off" aria-label="Meaning of ${esc(x.f)}"><button class="btn go">Add</button><button class="btn sm" type="button" data-act="wadd" data-f="">Cancel</button></form>`;
 ACT.vset = el => { const q = vt?.qs[vt.i]; if (!q?.done) return; q.to = +el.dataset.k; const lg = vt.log.find(x => x.r === q.r); if (lg) lg.to = q.to; const id = hid(q.r[0]); Q.tested[id] = { ...(Q.tested[id] || {}), w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now() }; saveQ(); paint(); };
+// the word-origin part of a card's notes, for the hint; the answer itself is blanked out
+const etyOf = (notes, term) => { const m = /🧬[^\n]*\n([\s\S]*?)(?=\n\s*\n|\n(?:⚠️|📚|🧠|🔗|🧹|🌳)|$)/u.exec(notes || ''); return m ? m[1].trim().replace(new RegExp('(?<![\\p{L}])' + reEsc(term) + '(?![\\p{L}])', 'giu'), '_____').slice(0, 500) : ''; };
+const etyLine = q => q.ety ? `<p class="mute" style="white-space:pre-line;width:100%"><b>Where it comes from:</b> ${esc(q.ety)}</p>` : q.ety === '' ? '<p class="mute">No word origin is saved on this card.</p>' : '';
 // the answer reveal: a coloured bar that says right or wrong at a glance, then the word as a pill that opens its card
 const wordPill = (w, lab, tap = true) => `<span class="pw"><small class="mute">${lab}</small>${tap ? `<button class="pill" lang="pt" data-act="wcard" data-w="${esc(w)}">${esc(w)} <span aria-hidden="true">›</span></button>` : `<span class="pill off" lang="pt">${esc(w)}</span>`}</span>`;
 function resBox(q) {
   const k = q.ok ? (q.alt ? 'alt' : 'ok') : 'no', head = k === 'ok' ? 'Right' : k === 'alt' ? 'That fits too' : q.said ? 'Not quite' : 'Here it is';
   const sub = k === 'ok' ? (q.note || '') : k === 'alt' ? 'It’s another of your cards with this meaning, so this card’s level doesn’t move.' : (q.miss || '');
-  const lev = q.alt ? '' : q.to === q.l ? `Stays at level ${q.l}.${q.once ? ' One more right answer this session moves it up.' : ''}` : `Level ${q.l} to ${q.to}.`;
+  const lev = q.alt ? '' : q.ok && q.hint ? `You used a hint, so it stays at level ${q.l}.` : q.to === q.l ? `Stays at level ${q.l}.${q.once ? ' One more right answer this session moves it up.' : ''}` : `Level ${q.l} to ${q.to}.`;
   return `<div class="res ${k}" role="status"><i aria-hidden="true">${k === 'no' ? '✕' : '✓'}</i><span><b>${head}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div><div class="pws">${wordPill(q.r[0], k === 'ok' ? 'The card' : 'This card is')}${q.said && k !== 'ok' ? wordPill(q.other ? q.other[0] : q.said, 'You wrote', !!q.other) : ''}</div>${lev ? `<p class="mute" style="margin:0 0 12px">${lev}</p>` : ''}`;
 }
 ACT.wcard = async el => { const w = el.dataset.w, r = D.words.find(x => x[0] === w), m = !r && (D.more || []).find(x => x[0] === w); if (!r && !m) return; const pk = r ? r[4] : m[2], d = $('#dlg');
@@ -237,7 +240,7 @@ function applyEdits() { if (!D) return; const e = O().db; for (const k in e) if 
 ACT.wedit = el => { we = el.dataset.pk || null; wa = null; paint(); document.querySelector('[data-form=wsave] [name=m]')?.focus(); };
 FORM.wsave = fd => { const pk = fd.get('pk'), m = fd.get('m').trim().slice(0, 160), x = (D.more || []).find(y => String(y[2]) === pk), r = D.words.find(y => String(y[4]) === pk) || (x && [x[0], x[1]]); we = null; if (r && m && m !== r[1]) { put('edits', pk, { pk: +pk, w: r[0], meaning: m, at: Date.now(), sent: false }); applyEdits(); toast('Saved. It goes to LingQ at the next sync.'); } paint(); };
 function vmark(ok, note, alt) {
-  const q = vt.qs[vt.i]; if (q.done) return; const rn = alt ? 0 : ok ? (vt.right[q.r[0]] = (vt.right[q.r[0]] || 0) + 1) : 0; Object.assign(q, { done: true, ok, note, alt: !!alt, once: ok && !alt && rn < 2 && q.l < 4, to: ok && rn >= 2 ? Math.min(4, q.l + 1) : q.l });
+  const q = vt.qs[vt.i]; if (q.done) return; const rn = alt || q.hint ? 0 : ok ? (vt.right[q.r[0]] = (vt.right[q.r[0]] || 0) + 1) : 0; Object.assign(q, { done: true, ok, note, alt: !!alt, once: ok && !alt && !q.hint && rn < 2 && q.l < 4, to: ok && rn >= 2 ? Math.min(4, q.l + 1) : q.l });
   vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
   if (alt) { paint(); $('#vnext')?.focus(); showNote(q); return; } // a different card was given: accepted, but no result saved and the level stays (David, 28 Dec 2026)
   Q.tested[id] = { w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now(), right: (was.right || 0) + ok, wrong: (was.wrong || 0) + !ok }; saveQ(); paint(); $('#vnext')?.focus(); showNote(q);
@@ -253,7 +256,7 @@ FORM.vwrite = fd => { const bare = s => s.toLowerCase().normalize('NFC').replace
   else if (loose(a) === loose(w)) vmark(true, 'That’s the spoken form.');
   else if (nopron(a) === nopron(w)) vmark(true);
   else if (sameAs(q.r).some(x => bare(x) === a)) { q.said = fd.get('a').trim(); q.other = D.words.find(x => bare(x[0]) === a) || (D.more || []).find(x => bare(x[0]) === a) || null; vmark(true, '', true); } else { q.said = fd.get('a').trim(); q.miss = missed(a, w); const o = D.words.find(x => bare(x[0]) === a) || (D.more || []).find(x => bare(x[0]) === a); q.other = o && o[1] ? o : null; const mid = 'm' + hid(fold(q.said) + '|' + q.r[0]); q.mid = mid; if (!docs('misses').some(m => m.id === mid)) put('misses', mid, { said: q.said, term: q.r[0], en: q.r[1], at: Date.now() }); vmark(false); } };
-ACT.vhint = () => { vt.qs[vt.i].hint = true; paint(); $('#vans')?.focus(); };
+ACT.vhint = async () => { const q = vt.qs[vt.i]; q.hint = true; { const v = $('#vans')?.value || ''; paint(); const i = $('#vans'); if (i) { i.value = v; i.focus(); } } const t = q.r[4] ? await noteFor(+q.r[4]) : ''; q.ety = etyOf(t, q.r[0]); if (vt && vt.qs[vt.i] === q && !q.done) { const v = $('#vans')?.value || ''; paint(); const i = $('#vans'); if (i) { i.value = v; i.focus(); } } };  // a right answer after a hint never moves the level (David, 29 Dec 2026)
 ACT.vskip = () => vmark(false);
 ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
 ACT.tend = () => { vt = null; paint(); syncSoon(); };
