@@ -485,6 +485,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">Your CV is edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Phone app updates itself', w: 'When there is a new version, the phone app now loads it by itself the next time you open it.' },
   { d: '2026-12-29', t: 'Apply button on every job', w: 'Each job in Career has Apply. One press makes a card under the job and Claude works out the steps to apply. Sending still needs your yes.' },
   { d: '2026-12-29', t: 'Urgent tab in To Do', w: 'To Do has an Urgent page: tasks that are late or due in the next 7 days. When you add a suggested item, its deadline is set for you from the email, so it shows up in Urgent straight away.' },
   { d: '2026-12-29', t: 'Transcript Review says why it fails', w: 'When a page shown inside DCHQ, such as Transcript Review, does not load, DCHQ now says so above it, records the reason for Claude and gives a button to open it on its own.' },
@@ -619,6 +620,9 @@ addEventListener('message', e => { if (e.data?.dchqCopy) takeCopy(typeof e.data.
 if (window.opener) try { window.opener.postMessage({ dchqReady: 1 }, '*'); } catch {}
 
 (async () => { try { D = await kvGet('copy') || null; } catch {} applyEdits(); paint(); sync();
+  if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; let once = false; // a new version loads itself: no closing and reopening
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); }); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { const s = $('#swstat'); if (s) s.textContent = 'Ready to work with no signal.'; }).catch(() => {});
   navigator.storage?.persist?.(); })();
 </script>
