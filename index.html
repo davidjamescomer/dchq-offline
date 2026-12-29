@@ -414,7 +414,7 @@ function pfStatus(f, n) { const st = f.steps || [], nx = st[n], box = (c, t, x =
   if (nx.who === 'claude') return nx.can === false ? box('wc', `<b>Claude’s turn:</b> ${esc(nx.t)}`) : box('wy', `<b>Waiting for you.</b> Claude can do the next step: ${esc(nx.t)}`, go);
   return box('wy', `<b>Your turn${nx.draft ? ': check and send the email below' : ''}.</b> ${esc(nx.t)}`, nx.can && !nx.draft ? go : ''); }
 function pfCard(f) { const st = f.steps || [], n = pfNext(f), nx = st[n], done = st.filter(s => s.done).length, fold = localStorage.getItem('pff-' + f.id) === '1';
-  return `<article class="flow" style="--c:${pfCol(f)}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="grow ffold" data-act="pffold" data-id="${esc(f.id)}" aria-expanded="${!fold}"><span aria-hidden="true" class="mute">${fold ? '▸' : '▾'}</span> ${esc(f.title)}</button><span class="mute" style="white-space:nowrap">${done} of ${st.length}</span></div>
+  return `<article class="flow" style="--c:${pfCol(f)}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="grow ffold" data-act="pffold" data-id="${esc(f.id)}" aria-expanded="${!fold}"><span aria-hidden="true" class="mute">${fold ? '▸' : '▾'}</span> ${esc(f.title)}</button><span class="mute" style="white-space:nowrap">${done} of ${st.length}</span><button class="btn sm" data-act="pfnudge" data-id="${esc(f.id)}" style="margin-left:8px">Nudge</button></div>
     <div class="fline" role="img" aria-label="${done} of ${st.length} steps done">${st.map((s, i) => `<i class="${s.done ? 'd' : i === n ? 'n' : ''}"></i>`).join('<b></b>')}</div>
     ${pfStatus(f, n)}
     ${fold ? '</article>' : pfBody(f, st, n, nx)}`; }
@@ -442,6 +442,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Nudge button on In Progress cards', w: 'Press Nudge on a card and it tells you at once where Claude is with it: whether anything is running, what it is waiting for, and when Claude last updated it. It also pokes Claude if Claude should be working.' },
   { d: '2026-12-29', t: 'Fold up In Progress cards', w: 'Tap a card title to fold it down to its title, progress line and status, and tap again to open it. Each card remembers how you left it. Also: an hourly check now picks up anything the app signal misses.' },
   { d: '2026-12-29', t: 'No more silent Sending', w: 'A card that has been sending for over three minutes now says so plainly. The repeated Claude line on cards is gone. The reply to Lucio was sent.' },
   { d: '2026-12-29', t: 'Status line and coloured pills on cards', w: 'Each In Progress card says who it is waiting for, with Do it for me right there. Steps show You in a pink pill and Claude in an orange one.' },
@@ -477,6 +478,17 @@ const VERSIONS = [
 
 const pfTick = (id, i, on) => { const f = doc('flows', id); if (!f) return; put('flows', id, { steps: f.steps.map((s, k) => k === i ? { ...s, done: on } : s), at: Date.now() }); };
 document.addEventListener('change', e => { const d = e.target.dataset || {}; if (d.pfstep) { pfTick(d.pfstep, +d.i, e.target.checked); paint(); } });
+function agoOf(t) { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + (m === 1 ? ' minute ago' : ' minutes ago') : m < 1440 ? Math.round(m / 60) + (m < 90 ? ' hour ago' : ' hours ago') : Math.round(m / 1440) + (m < 2160 ? ' day ago' : ' days ago'); }
+ACT.pfnudge = el => { const f = doc('flows', el.dataset.id); if (!f) return; const st = f.steps || [], n = pfNext(f), nx = st[n], d = $('#dlg'); let t, wait = false;
+  if (f.said) { t = 'Your note is saved for Claude. Claude has <b>not read it yet</b>.'; wait = true; }
+  else if (!st.length) { t = 'Claude has not written the steps yet.'; wait = true; }
+  else if (!nx) t = 'This is finished. Every step is done.';
+  else if (nx.sent) { t = `You pressed Send ${agoOf(nx.sent)}. The email has <b>not gone yet</b>.`; wait = true; }
+  else if (nx.who === 'claude' && nx.can !== false) t = `<b>Nothing is running.</b> Claude is waiting for you to press Do it for me on: ${esc(nx.t)}.`;
+  else if (nx.who === 'claude') t = `It is Claude’s turn: ${esc(nx.t)}. Claude is <b>not working on it right now</b>.`;
+  else t = `<b>Nothing is running.</b> It is your turn: ${esc(nx.t)}.`;
+  d.innerHTML = `<p class="mute" style="margin:0 0 4px">${esc(f.title)}</p><h2 style="margin:0 0 10px;color:var(--ink)">Where this is</h2><p style="margin:0">${t}</p>${f.at ? `<p class="mute" style="margin:10px 0 0">Claude last updated this card ${agoOf(f.at)}.</p>` : ''}${wait ? '<p class="mute" style="margin:10px 0 0">The phone app cannot poke Claude itself. It is syncing now so Claude sees this. For an answer on the spot, press Nudge in DCHQ on the Mac.</p>' : ''}
+    <div class="row" style="margin-top:16px">${nx && nx.who === 'claude' && nx.can !== false && !wait ? `<button class="btn go" data-act="pfdo" data-id="${esc(f.id)}" data-i="${n}">Do it for me</button>` : ''}<button class="btn sm" data-act="close">Close</button></div>`; if (!d.open) d.showModal(); if (wait) try { sync(); } catch {} };
 ACT.pffold = el => { const k = 'pff-' + el.dataset.id; try { localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); } catch {} paint(); };
 ACT.pfnote = el => { pfOpen[el.dataset.id] = !pfOpen[el.dataset.id]; paint(); if (pfOpen[el.dataset.id]) document.querySelector('[data-form=pfsaid] textarea')?.focus(); };
 FORM.pfsaid = fd => { const id = fd.get('id'), note = fd.get('note').trim(); if (!note) return; put('flows', id, { said: note, at: Date.now() }); pfOpen[id] = false; toast('Saved. Claude picks it up at the next sync.'); paint(); };
