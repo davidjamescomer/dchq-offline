@@ -466,6 +466,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Claude’s own starts now get through', w: 'When Claude started a step by itself, the app’s signal to Claude was being refused. It now goes out on your next tap anywhere in DCHQ.' },
   { d: '2026-12-29', t: 'Filter and sort the To Do List', w: 'Sort by deadline, date created, difficulty, area or type. Filter by area, type and difficulty. Every task shows its type and a difficulty from 1 (minutes) to 10 (months).' },
   { d: '2026-12-29', t: 'Claude starts its own steps', w: 'When the next step on a card is one Claude can do, Claude starts it straight away. You no longer press Do it for me first. Sending, paying, cancelling and deleting still wait for your yes.' },
   { d: '2026-12-29', t: 'Help me on every To Do item', w: 'Every row in the To Do List has a Help me button. One tap brings the task into In Progress as a card, with the steps worked out.' },
