@@ -213,7 +213,7 @@ let tmD, tm, wa = null; const termMap = () => { if (tmD !== D) { tmD = D; tm = n
 const addForm = x => `<form class="row" data-form="wnew" style="margin-top:8px"><input type="hidden" name="f" value="${esc(x.f)}"><input type="hidden" name="t" value="${x.t}"><input name="m" class="grow" value="${esc(x.en)} " autocomplete="off" autocapitalize="off" aria-label="Meaning of ${esc(x.f)}"><button class="btn go">Add</button><button class="btn sm" type="button" data-act="wadd" data-f="">Cancel</button></form>`;
 ACT.vset = el => { const q = vt?.qs[vt.i]; if (!q?.done) return; q.to = +el.dataset.k; const lg = vt.log.find(x => x.r === q.r); if (lg) lg.to = q.to; const id = hid(q.r[0]); Q.tested[id] = { ...(Q.tested[id] || {}), w: q.r[0], pk: q.r[4] || null, level: q.to, at: Date.now() }; saveQ(); paint(); };
 // the word-origin part of a card's notes, for the hint; the answer itself is blanked out
-const etyOf = (notes, term) => { const m = /🧬[^\n]*\n([\s\S]*?)(?=\n\s*\n|\n(?:⚠️|📚|🧠|🔗|🧹|🌳)|$)/u.exec(notes || ''); return m ? m[1].trim().replace(new RegExp('(?<![\\p{L}])' + reEsc(term) + '(?![\\p{L}])', 'giu'), '_____').slice(0, 500) : ''; };
+const etyOf = (notes, term) => { const m = /🧬[^\n]*\n([\s\S]*?)(?=\n\s*\n|\n(?:⚠️|📚|🧠|🔗|🧹|🌳)|$)/u.exec(notes || ''); return m ? m[1].trim().replace(new RegExp('(?<![\\p{L}])' + reEsc(term) + '(?![\\p{L}])', 'giu'), '[the answer]').slice(0, 500) : ''; };
 const etyLine = q => q.ety ? `<p class="mute" style="white-space:pre-line;width:100%"><b>Where it comes from:</b> ${esc(q.ety)}</p>` : q.ety === '' ? '<p class="mute">No word origin is saved on this card.</p>' : '';
 // the answer reveal: a coloured bar that says right or wrong at a glance, then the word as a pill that opens its card
 const wordPill = (w, lab, tap = true) => `<span class="pw"><small class="mute">${lab}</small>${tap ? `<button class="pill" lang="pt" data-act="wcard" data-w="${esc(w)}">${esc(w)} <span aria-hidden="true">›</span></button>` : `<span class="pill off" lang="pt">${esc(w)}</span>`}</span>`;
@@ -485,6 +485,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">Your CV is edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Hints say when a word is hidden', w: 'In a hint, where the word origin is spelt the same as the answer, it now reads [the answer] in place of an unexplained blank.' },
   { d: '2026-12-29', t: 'Phone app updates itself', w: 'When there is a new version, the phone app now loads it by itself the next time you open it.' },
   { d: '2026-12-29', t: 'Apply button on every job', w: 'Each job in Career has Apply. One press makes a card under the job and Claude works out the steps to apply. Sending still needs your yes.' },
   { d: '2026-12-29', t: 'Urgent tab in To Do', w: 'To Do has an Urgent page: tasks that are late or due in the next 7 days. When you add a suggested item, its deadline is set for you from the email, so it shows up in Urgent straight away.' },
