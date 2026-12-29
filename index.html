@@ -146,7 +146,7 @@ function drawVt() {
   const d = q.done, gap = q.r[2] ? q.r[2].replace(new RegExp(reEsc(q.r[0]), 'giu'), '_____') : '';
   return `<p class="mute">${vt.i + 1} of ${vt.qs.length}, level ${q.l}</p><h2 class="big" style="color:var(--ink)">${esc(q.r[1])}</h2>
     ${d ? (q.r[2] ? `<p lang="pt">“${esc(q.r[2])}”</p>` : '') : q.hint ? `<p lang="pt" class="mute">${gap && gap !== q.r[2] ? '“' + esc(gap) + '”' : 'Starts with “' + esc(q.r[0][0]) + '”, ' + q.r[0].length + ' letters'}</p>${etyLine(q)}` : ''}
-    ${d ? `${resBox(q)}${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
+    ${d ? `${resBox(q)}${q.saved ? `<p class="res ok" style="margin:0 0 14px">✓ Saved. This card now reads: ${esc(q.saved)}. LingQ gets the change at the next sync.</p>` : ''}${we === String(q.r[4]) ? editForm(q.r) : `<div class="row"><button class="btn go" id="vnext" data-act="vnext">Next</button>${q.r[4] ? `<button class="btn sm" data-act="wedit" data-pk="${esc(q.r[4])}">Edit</button>` : ''}</div>`}`
       : `<form class="row" data-form="vwrite"><input id="vans" name="a" class="grow" lang="pt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Em português" aria-label="Your answer in Portuguese"><button class="btn go">Check</button></form><div class="row" style="margin-top:12px">${q.hint ? '' : '<button class="btn sm" data-act="vhint">Hint</button>'}<button class="btn sm" data-act="vskip">I don’t know</button></div>`}
     ${d ? cardBack(q) : ''}${d ? formsBox(q.r) : ''}<p style="margin-top:30px"><button class="btn sm" data-act="tend">Stop</button></p>`;
 }
@@ -242,7 +242,7 @@ let we = null;
 const editForm = r => `<form class="row" data-form="wsave" style="margin-top:8px"><input type="hidden" name="pk" value="${esc(r[4])}"><input name="m" class="grow" value="${esc(r[1])}" autocomplete="off" aria-label="Meaning of ${esc(r[0])}"><button class="btn go">Save</button><button class="btn sm" type="button" data-act="wedit" data-pk="">Cancel</button></form>`;
 function applyEdits() { if (!D) return; const e = O().db; for (const k in e) if (k.startsWith('edits/') && e[k].meaning) { const pk = k.slice(6), r = D.words.find(x => String(x[4]) === pk), x = !r && (D.more || []).find(y => String(y[2]) === pk); if (r) r[1] = e[k].meaning; if (x) x[1] = e[k].meaning; } sameMap = null; tmD = null; }
 ACT.wedit = el => { we = el.dataset.pk || null; wa = null; paint(); document.querySelector('[data-form=wsave] [name=m]')?.focus(); };
-FORM.wsave = fd => { const pk = fd.get('pk'), m = fd.get('m').trim().slice(0, 160), x = (D.more || []).find(y => String(y[2]) === pk), r = D.words.find(y => String(y[4]) === pk) || (x && [x[0], x[1]]); we = null; if (r && m && m !== r[1]) { put('edits', pk, { pk: +pk, w: r[0], meaning: m, at: Date.now(), sent: false }); applyEdits(); toast('Saved here now. LingQ follows.'); } paint(); };
+FORM.wsave = fd => { const pk = fd.get('pk'), m = fd.get('m').trim().slice(0, 160), x = (D.more || []).find(y => String(y[2]) === pk), r = D.words.find(y => String(y[4]) === pk) || (x && [x[0], x[1]]); we = null; if (r && m && m !== r[1]) { put('edits', pk, { pk: +pk, w: r[0], meaning: m, at: Date.now(), sent: false }); applyEdits(); if (vt) vt.qs.forEach(q => { if (String(q.r[4]) === String(pk)) q.saved = m; }); document.activeElement?.blur?.(); toast('Saved.'); } paint(); scrollTo(0, 0); };
 function vmark(ok, note, alt) {
   const q = vt.qs[vt.i]; if (q.done) return; const rn = alt || q.hint ? 0 : ok ? (vt.right[q.r[0]] = (vt.right[q.r[0]] || 0) + 1) : 0; Object.assign(q, { done: true, ok, note, alt: !!alt, once: ok && !alt && !q.hint && rn < 2 && q.l < 4, to: ok && rn >= 2 ? Math.min(4, q.l + 1) : q.l });
   vt.log.push({ r: q.r, ok, from: q.l, to: q.to }); const id = hid(q.r[0]), was = Q.tested[id] || {};
@@ -487,6 +487,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">Your CV is edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Editing a word shows it was saved', w: 'After you edit a meaning in Review, a green line on the card confirms the new wording.' },
   { d: '2026-12-29', t: 'Instant answers on the phone', w: 'With a Claude key added under Sync, mix-up notes and next steps on cards appear in seconds on the phone. No more waiting for a sync for those.' },
   { d: '2026-12-29', t: 'Hints say when a word is hidden', w: 'In a hint, where the word origin is spelt the same as the answer, it now reads [the answer] in place of an unexplained blank.' },
   { d: '2026-12-29', t: 'Phone app updates itself', w: 'When there is a new version, the phone app now loads it by itself the next time you open it.' },
