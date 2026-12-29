@@ -264,10 +264,13 @@ ACT.tend = () => { vt = null; paint(); syncSoon(); };
 // ---- to do ----
 VIEW.todo = only => {
   const o = O(), open = D.tasks.filter(t => !o.done.includes(t.id)), mine = [...o.sent.map((t, i) => ({ ...t, id: 'sent' + i, fresh: true, locked: true })), ...Q.add.map((t, i) => ({ ...t, id: 'new' + i, fresh: true }))], all = [...open, ...mine];
-  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span></li>`;
+  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span>${t.fresh ? '' : doc('flows', tfid(t.id)) ? '<button class="btn sm" data-act="tdsub" data-k="progress">In Progress</button>' : `<button class="btn sm go" data-act="tprog" data-id="${esc(t.id)}">Help me</button>`}</li>`;
   return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option ${s[0] === only ? 'selected' : ''}>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>
     ${SECS.filter(x => !only || x[0] === only).map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
 };
+const tfid = id => 't' + String(id).replace(/[^A-Za-z0-9]/g, '').slice(-32);
+ACT.tprog = el => { const t = D.tasks.find(x => x.id === el.dataset.id); if (!t) return; put('flows', tfid(t.id), { title: t.title, sec: t.section || 'Personal', task: String(t.id).replace(/[^A-Za-z0-9]/g, '').slice(-32), steps: [], said: 'Work out the steps for this task.', at: Date.now() });
+  tdSub = 'progress'; localStorage.setItem('dchq-todo', tdSub); toast('Now under In Progress. Claude writes the steps at the next sync.'); paint(); syncSoon(); };
 ACT.tick = el => { const id = el.dataset.id; if (id.startsWith('new')) Q.add.splice(+id.slice(3), 1); else Q.done.push(id); saveQ(); paint(); syncSoon(); };
 FORM.task = fd => { const title = fd.get('t').trim(); if (!title) return; Q.add.push({ title, section: fd.get('s') }); saveQ(); paint(); syncSoon(); };
 
@@ -442,6 +445,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Help me on every To Do item', w: 'Every row in the To Do List has a Help me button. One tap brings the task into In Progress as a card, with the steps worked out.' },
   { d: '2026-12-29', t: 'Tap the You pill to ask Claude', w: 'Tap the pink You pill on any step and choose Ask Claude. Claude does as much of the step as it can and says plainly what is left for you.' },
   { d: '2026-12-29', t: 'Presses now reach Claude in seconds', w: 'The app was never allowed to wake Claude the old way, which is why presses sat unanswered. Every press now goes to Claude through the app comment channel, and Nudge shows whether it got through.' },
   { d: '2026-12-29', t: 'Nudge button on In Progress cards', w: 'Press Nudge on a card and it tells you at once where Claude is with it: whether anything is running, what it is waiting for, and when Claude last updated it. It also pokes Claude if Claude should be working.' },
