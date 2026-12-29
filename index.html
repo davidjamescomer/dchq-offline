@@ -440,6 +440,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'No more silent Sending', w: 'A card that has been sending for over three minutes now says so plainly. The repeated Claude line on cards is gone. The reply to Lucio was sent.' },
   { d: '2026-12-29', t: 'Status line and coloured pills on cards', w: 'Each In Progress card says who it is waiting for, with Do it for me right there. Steps show You in a pink pill and Claude in an orange one.' },
   { d: '2026-12-29', t: 'Asking Claude about a task gives steps at once', w: 'A task you hand to Claude becomes an In Progress card, with the steps worked out on the spot. The last "Added to my list" message is removed.' },
   { d: '2026-12-29', t: 'To Do reorganised, with Career, Messaging and Versions', w: 'To Do has a left menu: In Progress, Suggested, To Do List. Jobs and CVs moved to a new Career section. Emails moved to a new Messaging section. Suggested items can be added to the To Do list. This Versions page added.' },
