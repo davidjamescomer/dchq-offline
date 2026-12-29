@@ -42,6 +42,10 @@ ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:fle
 .res{display:flex;gap:14px;align-items:center;border-radius:12px;padding:14px 16px;margin:16px 0 14px;color:#fff;width:100%;box-sizing:border-box}.res.ok{background:#007d32}.res.no{background:#c8201c}.res.alt{background:#a85d00}.res i{flex:none;width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:22px}.res.ok i{color:#007d32}.res.no i{color:#c8201c}.res.alt i{color:#a85d00}.res b{display:block;font-size:22px;line-height:1.2}.res small{display:block;font-size:15px;font-weight:400;margin-top:2px}
 .pws{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 12px;width:100%}.pw{display:grid;gap:4px;justify-items:start}.pw small{font-size:13px}.pill{display:inline-flex;gap:8px;align-items:center;border:2px solid var(--ink);border-radius:999px;background:var(--bg);color:var(--ink);padding:6px 18px;min-height:46px;font:inherit;font-size:22px;font-weight:600;cursor:pointer}.pill.off{border-color:var(--line);color:var(--mute);cursor:default;font-weight:400}
 dialog{border:0;border-radius:14px;padding:22px;width:min(92vw,520px);max-height:84dvh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.6)}
+
+.tctl{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.tctl select{flex:1 1 46%;min-width:0;min-height:42px;font-size:15px}
+.tmeta{display:inline-flex;gap:6px;align-items:center;margin-top:4px}.tmeta .tty{border:1px solid currentColor;border-radius:999px;padding:0 8px;opacity:.75}
+.dif{border-radius:999px;padding:0 8px;font-weight:700;color:#fff}.dif.d1{background:#007d32}.dif.d2{background:#b36305}.dif.d3{background:#dc241f}
 </style>
 </head>
 <body>
@@ -262,12 +266,27 @@ ACT.vnext = () => { vt.i++; paint(); $('#vans')?.focus(); };
 ACT.tend = () => { vt = null; paint(); syncSoon(); };
 
 // ---- to do ----
+// To Do List filter and sort (David, 29 Dec): created date and difficulty come from DCHQ (tmeta), type from the start of the title
+const tPid = t => (String(t.id).match(/[0-9a-f]{32}/i) || [''])[0], tMeta = t => ((doc('tmeta', 'm') || {}).m || {})[tPid(t)] || [], tDiff = t => +tMeta(t)[1] || 0, tMade = t => tMeta(t)[0] || '';
+const tType = t => { const m = /^([A-Za-z]{3,12})[:.]\s/.exec(t.title); if (!m) return 'Other'; const w = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); return w === 'Austomate' ? 'Automate' : w; };
+const TS = { get: k => localStorage.getItem('dchq-t' + k) || (k === 'sort' ? 'area' : ''), set: (k, v) => localStorage.setItem('dchq-t' + k, v) };
+const TSORTS = [['area', 'Area, then deadline'], ['due', 'Deadline, soonest first'], ['new', 'Date created, newest first'], ['old', 'Date created, oldest first'], ['quick', 'Difficulty, quickest first'], ['hard', 'Difficulty, hardest first'], ['type', 'Type, A to Z']];
+const TLVLS = [['', 'Any difficulty'], ['1', '1 to 3, quick'], ['4', '4 to 6, medium'], ['7', '7 to 10, big']];
+const tByDate = (a, b) => (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : a.title.localeCompare(b.title);
+const tCmp = { due: tByDate, new: (a, b) => tMade(b).localeCompare(tMade(a)) || a.title.localeCompare(b.title), old: (a, b) => (tMade(a) || '9').localeCompare(tMade(b) || '9') || a.title.localeCompare(b.title), quick: (a, b) => (tDiff(a) || 11) - (tDiff(b) || 11) || a.title.localeCompare(b.title), hard: (a, b) => tDiff(b) - tDiff(a) || a.title.localeCompare(b.title), type: (a, b) => tType(a).localeCompare(tType(b)) || a.title.localeCompare(b.title) };
 VIEW.todo = only => {
   const o = O(), open = D.tasks.filter(t => !o.done.includes(t.id)), mine = [...o.sent.map((t, i) => ({ ...t, id: 'sent' + i, fresh: true, locked: true })), ...Q.add.map((t, i) => ({ ...t, id: 'new' + i, fresh: true }))], all = [...open, ...mine];
-  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : ''}</span>${t.fresh ? '' : doc('flows', tfid(t.id)) ? '<button class="btn sm" data-act="tdsub" data-k="progress">In Progress</button>' : `<button class="btn sm go" data-act="tprog" data-id="${esc(t.id)}">Help me</button>`}</li>`;
-  return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option ${s[0] === only ? 'selected' : ''}>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>
-    ${SECS.filter(x => !only || x[0] === only).map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
+  const sort = only ? 'area' : TS.get('sort'), kind = only ? '' : TS.get('kind'), lvl = only ? '' : TS.get('lvl'), area = only || TS.get('area');
+  const ok = t => (!kind || tType(t) === kind) && (!lvl || (tDiff(t) >= +lvl && tDiff(t) <= +lvl + (lvl === '7' ? 3 : 2)));
+  const badge = t => { const d = tDiff(t), c = tMade(t); return `<br><small class="tmeta"><span class="tty">${esc(tType(t))}</span>${d ? `<span class="dif ${d < 4 ? 'd1' : d < 7 ? 'd2' : 'd3'}" aria-label="Difficulty ${d} of 10">${d}/10</span>` : ''}${c && /^(new|old)$/.test(sort) ? `<span class="mute">Added ${nice(fromKey(c))}</span>` : ''}</small>`; };
+  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : badge(t)}</span>${t.fresh ? '' : doc('flows', tfid(t.id)) ? '<button class="btn sm" data-act="tdsub" data-k="progress">In Progress</button>' : `<button class="btn sm go" data-act="tprog" data-id="${esc(t.id)}">Help me</button>`}</li>`;
+  const sel = (k, cur, opts) => `<select data-tsel="${k}" aria-label="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const ctl = only ? '' : `<div class="tctl">${sel('sort', sort, TSORTS)}${sel('area', area, [['', 'Any area'], ...SECS.map(x => [x[0], x[0]])])}${sel('kind', kind, [['', 'Any type'], ...[...new Set(open.map(tType))].sort().map(k => [k, k])])}${sel('lvl', lvl, TLVLS)}</div>`;
+  const flat = sort !== 'area' ? all.filter(t => (!area || (t.section || 'Personal') === area) && ok(t)).sort(tCmp[sort] || tByDate) : null;
+  return `<form data-form="task" class="row"><input name="t" class="grow" required maxlength="300" placeholder="Add a task" aria-label="New task"><select name="s" style="width:auto" aria-label="Section">${SECS.map(s => `<option ${s[0] === only ? 'selected' : ''}>${esc(s[0])}</option>`).join('')}</select><button class="btn go">Add</button></form>${ctl}
+    ${flat ? (flat.length ? `<p class="mute" style="margin:12px 0 0">${flat.length} ${flat.length === 1 ? 'task' : 'tasks'}</p><ul>${flat.map(row).join('')}</ul>` : '<p class="mute">No tasks match.</p>') : SECS.filter(x => !area || x[0] === area).map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s && ok(t)).sort(tByDate); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
 };
+document.addEventListener('change', e => { const k = e.target.dataset?.tsel; if (k) { TS.set(k, e.target.value); paint(); } });
 const tfid = id => 't' + String(id).replace(/[^A-Za-z0-9]/g, '').slice(-32);
 ACT.tprog = el => { const t = D.tasks.find(x => x.id === el.dataset.id); if (!t) return; put('flows', tfid(t.id), { title: t.title, sec: t.section || 'Personal', task: String(t.id).replace(/[^A-Za-z0-9]/g, '').slice(-32), steps: [], said: 'Work out the steps for this task.', at: Date.now() });
   tdSub = 'progress'; localStorage.setItem('dchq-todo', tdSub); toast('Now under In Progress. Claude writes the steps at the next sync.'); paint(); syncSoon(); };
@@ -447,6 +466,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Filter and sort the To Do List', w: 'Sort by deadline, date created, difficulty, area or type. Filter by area, type and difficulty. Every task shows its type and a difficulty from 1 (minutes) to 10 (months).' },
   { d: '2026-12-29', t: 'Claude starts its own steps', w: 'When the next step on a card is one Claude can do, Claude starts it straight away. You no longer press Do it for me first. Sending, paying, cancelling and deleting still wait for your yes.' },
   { d: '2026-12-29', t: 'Help me on every To Do item', w: 'Every row in the To Do List has a Help me button. One tap brings the task into In Progress as a card, with the steps worked out.' },
   { d: '2026-12-29', t: 'Tap the You pill to ask Claude', w: 'Tap the pink You pill on any step and choose Ask Claude. Claude does as much of the step as it can and says plainly what is left for you.' },
