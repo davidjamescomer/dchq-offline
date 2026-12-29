@@ -60,7 +60,7 @@ const fromKey = k => { const [y, m, d] = k.split('-'); return new Date(+y, m - 1
 const nice = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => d.toLocaleDateString('en-GB', o);
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const hid = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0'); };
-const TABS = [['today', 'Today', '#0019A8'], ['personal', 'Personal', '#76D0BD'], ['work', 'Work', '#838D93'], ['finance', 'Finance', '#0019A8'], ['health', 'Health', '#007D32'], ['portuguese', 'Portuguese', '#DC241F'], ['journal', 'Journal', '#60399E'], ['todo', 'To Do', '#039BE5'], ['sync', 'Sync', '#FFC80A']];
+const TABS = [['today', 'Today', '#0019A8'], ['personal', 'Personal', '#76D0BD'], ['work', 'Work', '#838D93'], ['finance', 'Finance', '#0019A8'], ['health', 'Health', '#007D32'], ['portuguese', 'Portuguese', '#DC241F'], ['journal', 'Journal', '#60399E'], ['career', 'Career', '#9B0058'], ['messaging', 'Messaging', '#FA7B05'], ['todo', 'To Do', '#039BE5'], ['sync', 'Sync', '#FFC80A']];
 // The pages inside each section, as in DCHQ. [page, label]; 'tasks' and 'links' are filtered to the section.
 const SUBS = { personal: [['day', 'Calendar'], ['goals', 'Goals'], ['tasks', 'Tasks'], ['links', 'Links']], work: [['tasks', 'Tasks'], ['links', 'Links']], finance: [['accounts', 'Accounts'], ['budget', 'Budget'], ['tasks', 'Tasks']], health: [['food', 'Food'], ['workouts', 'Workouts'], ['weight', 'Weight'], ['habits', 'Habits'], ['tasks', 'Tasks']], portuguese: [['review', 'Review'], ['vocab', 'Vocabulary'], ['rules', 'Rules'], ['tasks', 'Tasks'], ['links', 'Links']] };
 const SECNAME = { personal: 'Personal', work: 'Work', finance: 'Finance', health: 'Health & Fitness', portuguese: 'Portuguese' };
@@ -414,7 +414,53 @@ function pfCard(f) { const st = f.steps || [], n = pfNext(f), nx = st[n], done =
     <ul style="margin-top:10px">${st.map((s, i) => `<li class="t"><input type="checkbox" data-pfstep="${esc(f.id)}" data-i="${i}" ${s.done ? 'checked' : ''} aria-label="Done: ${esc(s.t)}"><button class="fstep" data-act="pfhow" data-id="${esc(f.id)}" data-i="${i}" style="${s.done ? 'text-decoration:line-through;color:var(--mute)' : i === n ? 'font-weight:600' : ''}">${esc(s.t)} <span aria-hidden="true" class="mute">›</span></button></li>`).join('')}</ul>
     ${pfOpen[f.id] ? `<form data-form="pfsaid" style="margin-top:10px"><input type="hidden" name="id" value="${esc(f.id)}"><label class="f">What happened?<textarea name="note" required maxlength="1500" style="min-height:80px"></textarea></label><div class="row" style="margin-top:10px"><button class="btn go">Tell Claude</button><button type="button" class="btn sm" data-act="pfnote" data-id="${esc(f.id)}">Cancel</button></div></form>` : `<p style="margin:10px 0 0"><button class="btn sm" data-act="pfnote" data-id="${esc(f.id)}">Tell Claude what happened</button></p>`}</article>`; }
 const pfBlock = only => { const l = docs('flows').filter(f => f.title && (!only || f.sec === only)).sort((a, b) => (pfNext(a) < 0) - (pfNext(b) < 0) || (b.at || 0) - (a.at || 0)); return l.length ? `<section style="margin:18px 0 26px"><h2 style="margin:0">In progress</h2>${l.map(pfCard).join('')}</section>` : ''; };
-{ const draw = VIEW.todo; VIEW.todo = only => { const h = draw(only), i = h.indexOf('</form>'); return i < 0 ? pfBlock(only) + h : h.slice(0, i + 7) + pfBlock(only) + h.slice(i + 7); }; }
+// To Do has three pages, as in DCHQ: In Progress, Suggested, To Do List. Career and Messaging are sections of their own.
+let tdSub = localStorage.getItem('dchq-todo') || 'progress';
+const mails = f => docs('mail').filter(m => m.title && f(m)).sort((a, b) => (b.at || 0) - (a.at || 0));
+const sugg = () => mails(m => m.state === 'new' && /^(do|reply)$/.test(m.kind));
+const safeUrl = u => /^https:\/\//.test(u || '') ? u : '#';
+const mRow = m => `<article class="card" style="margin-top:12px"><b>${esc(m.title)}</b><br><small class="mute">${esc(m.from || '')}${m.at ? ', ' + nice(new Date(m.at)) : ''}</small>${m.why ? `<p style="margin:8px 0 0">${esc(m.why)}</p>` : ''}${(m.links || []).length ? `<p class="row" style="margin:8px 0 0">${m.links.map(l => `<a class="btn sm" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</p>` : ''}
+  ${m.state === 'new' && /^(do|reply)$/.test(m.kind) ? `<p style="margin:10px 0 0"><button class="btn sm go" data-act="madd" data-id="${esc(m.id)}">Add to To Do list</button></p>` : m.state !== 'new' ? `<p class="mute" style="margin:8px 0 0">${esc(m.result || m.state)}</p>` : ''}</article>`;
+ACT.madd = el => { const m = doc('mail', el.dataset.id); if (!m) return; const sec = SECS.some(x => x[0] === m.sec) ? m.sec : 'Personal'; Q.add.push({ title: m.task || m.title, section: sec }); saveQ(); put('mail', m.id, { state: 'done', result: 'Added to your ' + sec + ' tasks.' }); toast('Added to your To Do list.'); paint(); syncSoon(); };
+{ const list = VIEW.todo; VIEW.todo = only => { if (only) return list(only);
+  const live = docs('flows').filter(f => f.title && pfNext(f) >= 0).length, subs = [['progress', 'In Progress', live], ['suggested', 'Suggested', sugg().length], ['list', 'To Do List', 0]]; if (!subs.some(x => x[0] === tdSub)) tdSub = 'progress';
+  return `<div class="subs">${subs.map(([k, n, c]) => `<button data-act="tdsub" data-k="${k}" ${k === tdSub ? 'aria-current="page"' : ''}>${n}${c ? ' ' + c : ''}</button>`).join('')}</div>` + (tdSub === 'progress' ? pfBlock() || '<p class="mute">Nothing under way.</p>' : tdSub === 'suggested' ? `<p class="mute">Things Claude thinks belong on your list. Most come from your emails.</p>${sugg().map(mRow).join('') || '<p class="mute">Nothing suggested right now.</p>'}` : list()); }; }
+ACT.tdsub = el => { tdSub = el.dataset.k; localStorage.setItem('dchq-todo', tdSub); paint(); };
+VIEW.messaging = () => { const l = mails(m => m.kind !== 'job' && m.kind !== 'tidy' && m.kind !== 'list'); return `<p class="mute">From your emails. Replies and approvals are done in DCHQ on the Mac for now.</p>${l.map(mRow).join('') || '<p class="mute">Nothing from your emails needs you.</p>'}`; };
+VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').filter(x => x.title && x.status !== 'Not for me');
+  return `<h2 style="margin:0">Jobs</h2>${j.map(x => `<article class="card" style="margin-top:12px"><b>${esc(x.title)}</b>${x.company ? `<br><span class="mute">${esc(x.company)}</span>` : ''}<br><small class="mute">${esc(x.status || '')}</small>${x.url ? `<p style="margin:8px 0 0"><a class="btn sm" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener">Open advert ↗</a></p>` : ''}</article>`).join('') || '<p class="mute">No jobs saved yet.</p>'}
+    ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
+// Versions: the same log as DCHQ, Settings > Versions
+const VERSIONS = [
+  { d: '2026-12-29', t: 'To Do reorganised, with Career, Messaging and Versions', w: 'To Do has a left menu: In Progress, Suggested, To Do List. Jobs and CVs moved to a new Career section. Emails moved to a new Messaging section. Suggested items can be added to the To Do list. This Versions page added.' },
+  { d: '2026-12-29', t: 'Notes on a card get next steps straight away', w: 'Writing what happened on an In Progress card now updates the steps within seconds. The "Added to my list" message is gone.' },
+  { d: '2026-12-29', t: 'Email items open into steps', w: 'Tap the title of an email item to see its steps, with how to do each one.' },
+  { d: '2026-12-29', t: 'Replies sit inside the step', w: 'An email you need to send is shown in the In Progress card itself, to edit and send. No step points you elsewhere.' },
+  { d: '2026-12-29', t: 'Tap a step to see exactly how to do it', w: 'Each step opens with numbered instructions, and "Do it for me" where Claude can.' },
+  { d: '2026-12-29', t: 'In Progress cards', w: 'Things under way show as a Tube line of steps, with what comes next, tick boxes and a "What happened?" box.' },
+  { d: '2026-12-29', t: 'Review hints show the word’s origin', w: 'Hint shows the etymology as well as the phrase. A right answer after a hint does not move the level.' },
+  { d: '2026-12-28', t: 'Review answer screen redesigned', w: 'A coloured bar shows right or wrong at a glance. Words are pills that open the card. An answer that is a different card no longer moves the level.' },
+  { d: '2026-12-28', t: 'Food diary on the phone', w: 'Health > Food added to the phone app.' },
+  { d: '2026-12-28', t: 'Food diary', w: 'Health > Food: log meals each day against calorie and protein, carbs and fat goals, with remembered foods and a week view.' },
+  { d: '2026-12-27', t: 'Review follows LingQ’s levels', w: 'Each card is shown twice in a session. Two right answers move it up one level. You can also set the level yourself on the turned card.' },
+  { d: '2026-12-27', t: 'Mix-up notes', w: 'After a wrong answer, Review explains what your word means, why the two get confused and a trick to remember.' },
+  { d: '2026-12-27', t: 'Same English page', w: 'Portuguese lists English words that lead to several cards, to tell apart or mark as true synonyms.' },
+  { d: '2026-12-27', t: 'Review accepts other fitting cards', w: 'An answer that is another of your cards with the same meaning is accepted.' },
+  { d: '2026-12-27', t: 'Review filters', w: 'Start screen has level pills 1 to 4 and Words or Phrases.' },
+  { d: '2026-12-27', t: 'Review turns the card', w: 'After an answer the card turns over and shows your LingQ notes.' },
+  { d: '2026-12-27', t: 'LingQ cards cleaned up', w: 'Several thousand card meanings brought in line with your rulebook, each batch after your yes.' },
+  { d: '2026-12-25', t: 'Edit cards and verb forms', w: 'Change a card’s meaning in the app and it goes to LingQ. Review shows a verb’s other forms, with Add for missing ones.' },
+  { d: '2026-12-25', t: 'Spoken Brazilian forms accepted', w: 'Review treats tá, tô, pra and similar as right.' },
+  { d: '2026-12-23', t: 'Review results go back to LingQ', w: 'Level changes from Review are sent to LingQ each day.' },
+  { d: '2026-12-22', t: 'Phone app', w: 'An offline iPhone app that syncs with DCHQ several times a day.' },
+  { d: '2026-12-22', t: 'Email actions', w: 'DCHQ reads your email and proposes actions to approve or edit.' },
+  { d: '2026-12-22', t: 'Portuguese section', w: 'Vocabulary from LingQ, Review, Translate, Subtitles, rules and tasks.' },
+  { d: '2026-12-22', t: 'Jobs and "do it for me"', w: 'Save job adverts, get a tailored CV and letter, and hand tasks to Claude.' },
+  { d: '2026-12-22', t: 'DCHQ built', w: 'Today, Personal, Work, Finance, Health & Fitness, Portuguese, Journal, To Do and Settings, in London Tube style, with a daily 8 AM message.' },
+];
+
+{ const sy = VIEW.sync; VIEW.sync = () => sy() + `<details class="card" style="margin-top:18px"><summary><b>Versions</b> <span class="mute">${VERSIONS.length} changes made at your request</span></summary>${VERSIONS.map(v => `<p style="margin:12px 0 0"><b>${esc(v.t)}</b><br><small class="mute">${nice(fromKey(v.d))}. ${esc(v.w || '')}</small></p>`).join('')}</details>`; }
+
 const pfTick = (id, i, on) => { const f = doc('flows', id); if (!f) return; put('flows', id, { steps: f.steps.map((s, k) => k === i ? { ...s, done: on } : s), at: Date.now() }); };
 document.addEventListener('change', e => { const d = e.target.dataset || {}; if (d.pfstep) { pfTick(d.pfstep, +d.i, e.target.checked); paint(); } });
 ACT.pfnote = el => { pfOpen[el.dataset.id] = !pfOpen[el.dataset.id]; paint(); if (pfOpen[el.dataset.id]) document.querySelector('[data-form=pfsaid] textarea')?.focus(); };
