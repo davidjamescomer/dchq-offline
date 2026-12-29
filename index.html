@@ -432,6 +432,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Asking Claude about a task gives steps at once', w: 'A task you hand to Claude becomes an In Progress card, with the steps worked out on the spot. The last "Added to my list" message is removed.' },
   { d: '2026-12-29', t: 'To Do reorganised, with Career, Messaging and Versions', w: 'To Do has a left menu: In Progress, Suggested, To Do List. Jobs and CVs moved to a new Career section. Emails moved to a new Messaging section. Suggested items can be added to the To Do list. This Versions page added.' },
   { d: '2026-12-29', t: 'Notes on a card get next steps straight away', w: 'Writing what happened on an In Progress card now updates the steps within seconds. The "Added to my list" message is gone.' },
   { d: '2026-12-29', t: 'Email items open into steps', w: 'Tap the title of an email item to see its steps, with how to do each one.' },
