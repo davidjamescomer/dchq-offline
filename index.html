@@ -414,7 +414,9 @@ function pfStatus(f, n) { const st = f.steps || [], nx = st[n], box = (c, t, x =
   if (!nx) return box('ok', '<b>Finished.</b> Every step is done.');
   if (nx.sent) return box('wc', `<b>Email queued.</b> ${esc(nx.t)}`);
   const go = `<button class="btn sm go" data-act="pfdo" data-id="${esc(f.id)}" data-i="${n}">Do it for me</button>`;
-  if (nx.who === 'claude') return nx.can === false ? box('wc', `<b>Claude’s turn:</b> ${esc(nx.t)}`) : box('wy', `<b>Waiting for you.</b> Claude can do the next step: ${esc(nx.t)}`, go);
+  if (nx.who === 'claude') { if (nx.can === false) return box('wc', `<b>Claude’s turn:</b> ${esc(nx.t)}`); const k = 'pfa-' + f.id + '-' + n;
+    if (!localStorage.getItem(k)) { localStorage.setItem(k, '1'); setTimeout(() => { put('flows', f.id, { said: 'Please do this step for me: ' + nx.t, at: Date.now() }); paint(); }, 0); return box('wc', `<b>With Claude.</b> ${esc(nx.t)}`); }
+    return box('wy', `<b>Claude stopped here.</b> ${esc(nx.t)}`, go.replace('Do it for me', 'Start again')); }
   return box('wy', `<b>Your turn${nx.draft ? ': check and send the email below' : ''}.</b> ${esc(nx.t)}`, nx.can && !nx.draft ? go : ''); }
 function pfCard(f) { const st = f.steps || [], n = pfNext(f), nx = st[n], done = st.filter(s => s.done).length, fold = localStorage.getItem('pff-' + f.id) === '1';
   return `<article class="flow" style="--c:${pfCol(f)}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><button class="grow ffold" data-act="pffold" data-id="${esc(f.id)}" aria-expanded="${!fold}"><span aria-hidden="true" class="mute">${fold ? '▸' : '▾'}</span> ${esc(f.title)}</button><span class="mute" style="white-space:nowrap">${done} of ${st.length}</span><button class="btn sm" data-act="pfnudge" data-id="${esc(f.id)}" style="margin-left:8px">Nudge</button></div>
@@ -445,6 +447,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">CVs and applications are edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-29', t: 'Claude starts its own steps', w: 'When the next step on a card is one Claude can do, Claude starts it straight away. You no longer press Do it for me first. Sending, paying, cancelling and deleting still wait for your yes.' },
   { d: '2026-12-29', t: 'Help me on every To Do item', w: 'Every row in the To Do List has a Help me button. One tap brings the task into In Progress as a card, with the steps worked out.' },
   { d: '2026-12-29', t: 'Tap the You pill to ask Claude', w: 'Tap the pink You pill on any step and choose Ask Claude. Claude does as much of the step as it can and says plainly what is left for you.' },
   { d: '2026-12-29', t: 'Presses now reach Claude in seconds', w: 'The app was never allowed to wake Claude the old way, which is why presses sat unanswered. Every press now goes to Claude through the app comment channel, and Nudge shows whether it got through.' },
