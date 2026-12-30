@@ -130,8 +130,9 @@ ACT.rlv = el => { const k = +el.dataset.k; rlv.has(k) ? rlv.delete(k) : rlv.add(
 ACT.rkind = el => { rkind = rkind === el.dataset.k ? '' : el.dataset.k; localStorage.setItem('dchq-rkind', rkind); paint(); };
 function dueWords() { const now = Date.now(), ot = O().tested, seen = r => ot[hid(r[0])] || D.tested?.[hid(r[0])], lvl = r => seen(r)?.level || +r[3] || 1; return D.words.filter(r => r[1] && lvl(r) < 5 && (!rlv.size || rlv.has(lvl(r))) && (!rkind || kindOf(r) === rkind)).map(r => { const t = seen(r), g = GAP[lvl(r)] * DAY, at = t ? t.at + g : r[5] ? Date.parse(r[5]) : now - g; return { r, late: (now - at) / g }; }).filter(x => x.late >= 0).sort((a, b) => b.late - a.late); }
 let vt = null, sameMap = null;
+const labAlt = k => { const i = k.lastIndexOf('|'), g = k.slice(0, i + 1), l = k.slice(i + 1), o = [k]; if (/\bmf\b/.test(l)) o.push(g + l.replace(/\bmf\b/, 'm'), g + l.replace(/\bmf\b/, 'f')); else if (/\b[mf]\b/.test(l)) o.push(g + l.replace(/\b[mf]\b/, 'mf')); return o; };
 const mkeys = m => { m = fold(m).trim(); const t = m.match(/\(([^()]*)\)\s*$/), lab = t ? t[1].trim() : ''; return [...new Set((t ? m.slice(0, t.index) : m).replace(/\([^()]*\)/g, ' ').split(/[;,]/).map(g => g.replace(/\s+/g, ' ').trim()).filter(Boolean).map(g => g + '|' + lab))]; };
-const sameAs = r => { if (!sameMap) { sameMap = new Map(); [...D.words, ...(D.more || [])].forEach(x => { if (x[1]) mkeys(x[1]).forEach(k => (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0])); }); } return mkeys(r[1]).flatMap(k => sameMap.get(k) || []); };
+const sameAs = r => { if (!sameMap) { sameMap = new Map(); [...D.words, ...(D.more || [])].forEach(x => { if (x[1]) mkeys(x[1]).forEach(k => (sameMap.get(k) || sameMap.set(k, []).get(k)).push(x[0])); }); } return [...new Set(mkeys(r[1]).flatMap(labAlt).flatMap(k => sameMap.get(k) || []))]; };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const mixups = () => { const m = docs('misses').filter(x => x.tip).sort((a, b) => b.at - a.at).slice(0, 40); return m.length ? `<details style="margin-top:22px"><summary><b>Mix-ups</b> (${m.length})</summary>${m.map(x => `<div class="card"><p style="margin:0 0 6px"><b lang="pt">${esc(x.term)}</b>, not “${esc(x.said)}”</p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.tip)}</div></div>`).join('')}</details>` : ''; };
 VIEW.review = () => {
@@ -503,6 +504,8 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">Your CV is edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-31', t: 'Review accepts words that fit either gender', w: 'In Review, an answer like cinza now counts for grey (f), because your cinza card is marked (mf), which covers both. Before, the labels had to match exactly.' },
+  { d: '2026-12-31', t: 'Phone notes from Claude try twice', w: 'If Claude does not answer a mix-up note on the phone, the app now tries a second time by itself, and if it still fails it says why.' },
   { d: '2026-12-30', t: 'Tell Claude on the phone now shows it worked', w: 'On the phone, pressing Tell Claude saved your note but left the text in the box, so it looked as if nothing happened. The box now clears and your saved note shows right above it.' },
   { d: '2026-12-30', t: 'In Progress tasks open where they are', w: 'In any section tab, tap In Progress on a task and its card folds open right there, with the latest update and the steps. Tap again to close it.' },
   { d: '2026-12-30', t: 'In Progress cards rebuilt', w: 'Claude’s latest update sits in a box at the top, in full. Tapping a step folds it open in place, with no pop-ups. The Tube line is shorter and sits by the title; tap a stop to open that step. Answer buttons appear where a choice is yours. Nudge and Stop tracking moved into a small menu.' },
@@ -596,13 +599,16 @@ const aiKey = () => localStorage.getItem('dchq-ai') || ''; let aiErr = '';
 const aiOn = () => !!aiKey() && navigator.onLine;
 const aiWhy = () => !aiKey() ? 'Add a Claude key under Sync and the answer appears here in seconds.' : !navigator.onLine ? 'No signal. Claude answers as soon as you are back online.' : aiErr || 'Claude could not answer just now.';
 const repaint = () => { const v = $('#vans')?.value, had = document.activeElement?.id === 'vans'; paint(); const i = $('#vans'); if (i && v != null) { i.value = v; if (had) i.focus(); } };
-async function ask(prompt, max) {
+async function ask(prompt, max, again) {
+  try { return await ask1(prompt, max); } catch (e) { if (again || /^(ai 4|refusal)/.test(e.message)) { if (!aiErr) aiErr = 'Claude could not answer just now (' + String(e.message).slice(0, 60) + ').'; throw e; } await new Promise(r => setTimeout(r, 1500)); return ask(prompt, max, true); }
+}
+async function ask1(prompt, max) { aiErr = '';
   const H = { 'content-type': 'application/json', 'x-api-key': aiKey(), 'anthropic-dangerous-direct-browser-access': 'true' }, B = { model: 'claude-opus-5-6', max_tokens: max, output_config: { effort: 'low' }, messages: [{ role: 'user', content: prompt }] }, U = 'https://api.anthropic.com/v1/messages';
   let r = await fetch(U, { method: 'POST', headers: { ...H, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' }, body: JSON.stringify({ ...B, fallbacks: 'default' }) });
   if (r.status === 400) r = await fetch(U, { method: 'POST', headers: { ...H, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(B) }); // plain request if the first shape is not accepted
   if (!r.ok) { aiErr = r.status === 401 || r.status === 403 ? 'Claude did not accept the key. Check it under Sync.' : r.status === 429 ? 'Claude is busy. Try again in a minute.' : 'Claude could not answer just now (error ' + r.status + ').'; throw new Error('ai ' + r.status); }
   const j = await r.json(); if (j.stop_reason === 'refusal') { aiErr = 'Claude declined to answer this one.'; throw new Error('refusal'); }
-  aiErr = ''; return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+  const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim(); if (!t) throw new Error('empty reply, ' + j.stop_reason); aiErr = ''; return t;
 }
 const tipBusy = new Set();
 async function tipNow(mid) { const m = docs('misses').find(x => x.id === mid); if (!m || m.tip || tipBusy.has(mid) || !aiOn()) return; tipBusy.add(mid); repaint();
