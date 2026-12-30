@@ -31,7 +31,7 @@ input,select,textarea{border:1.5px solid var(--mute);border-radius:6px;backgroun
 label.f{display:grid;gap:5px;font-weight:600;font-size:14px;margin-top:14px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1 1 160px;min-width:0}
 .mute{color:var(--mute)}.late{color:var(--now)}.big{font-size:32px;line-height:1.15;font-weight:400;margin:6px 0}
-ul{list-style:none;margin:0;padding:0}li.t{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}li.t input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px}
+ul{list-style:none;margin:0;padding:0}li.tcard{padding:0 0 14px}li.tcard .flow{margin:0}li.t{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}li.t input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px}
 .grp{border-top:6px solid var(--c);margin-top:22px;padding-top:8px}
 .ev{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.ev small{display:block;color:var(--mute)}
 .card{background:var(--soft);border-radius:6px;padding:14px;margin-top:14px}
@@ -279,7 +279,7 @@ VIEW.todo = only => {
   const sort = only ? 'area' : TS.get('sort'), kind = only ? '' : TS.get('kind'), lvl = only ? '' : TS.get('lvl'), area = only || TS.get('area');
   const ok = t => (!kind || tType(t) === kind) && (!lvl || (tDiff(t) >= +lvl && tDiff(t) <= +lvl + (lvl === '7' ? 3 : 2)));
   const badge = t => { const d = tDiff(t), c = tMade(t); return `<br><small class="tmeta"><span class="tty">${esc(tType(t))}</span>${d ? `<span class="dif ${d < 4 ? 'd1' : d < 7 ? 'd2' : 'd3'}" aria-label="Difficulty ${d} of 10">${d}/10</span>` : ''}${c && /^(new|old)$/.test(sort) ? `<span class="mute">Added ${nice(fromKey(c))}</span>` : ''}</small>`; };
-  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : badge(t)}</span>${t.fresh ? '' : doc('flows', tfid(t.id)) ? '<button class="btn sm" data-act="tdsub" data-k="progress">In Progress</button>' : `<button class="btn sm go" data-act="tprog" data-id="${esc(t.id)}">Help me</button>`}</li>`;
+  const row = t => `<li class="t"><input type="checkbox" data-act="tick" data-id="${esc(t.id)}" ${t.locked ? 'disabled' : ''} aria-label="Done: ${esc(t.title)}"><span class="grow">${esc(t.title)}${t.date ? `<br><small class="${t.date <= today() ? 'late' : 'mute'}">${nice(fromKey(t.date))}</small>` : ''}${t.fresh ? '<br><small class="mute">Added offline</small>' : badge(t)}</span>${t.fresh ? '' : doc('flows', tfid(t.id)) ? `<button class="btn sm" data-act="topen" data-id="${esc(t.id)}" aria-expanded="${!!tOpen[t.id]}">In Progress <span aria-hidden="true" style="margin-left:6px">${tOpen[t.id] ? '▾' : '▸'}</span></button>` : `<button class="btn sm go" data-act="tprog" data-id="${esc(t.id)}">Help me</button>`}</li>${!t.fresh && tOpen[t.id] && doc('flows', tfid(t.id)) ? `<li class="tcard">${pfCard({ ...doc('flows', tfid(t.id)), id: tfid(t.id) })}</li>` : ''}`;
   const sel = (k, cur, opts) => `<select data-tsel="${k}" aria-label="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
   const ctl = only ? '' : `<div class="tctl">${sel('sort', sort, TSORTS)}${sel('area', area, [['', 'Any area'], ...SECS.map(x => [x[0], x[0]])])}${sel('kind', kind, [['', 'Any type'], ...[...new Set(open.map(tType))].sort().map(k => [k, k])])}${sel('lvl', lvl, TLVLS)}</div>`;
   const flat = sort !== 'area' ? all.filter(t => (!area || (t.section || 'Personal') === area) && ok(t)).sort(tCmp[sort] || tByDate) : null;
@@ -287,6 +287,7 @@ VIEW.todo = only => {
     ${flat ? (flat.length ? `<p class="mute" style="margin:12px 0 0">${flat.length} ${flat.length === 1 ? 'task' : 'tasks'}</p><ul>${flat.map(row).join('')}</ul>` : '<p class="mute">No tasks match.</p>') : SECS.filter(x => !area || x[0] === area).map(([s, c]) => { const l = all.filter(t => (t.section || 'Personal') === s && ok(t)).sort(tByDate); return l.length ? `<section class="grp" style="--c:${c}"><h2>${esc(s)}</h2><ul>${l.map(row).join('')}</ul></section>` : ''; }).join('') || '<p class="mute">Nothing to do.</p>'}`;
 };
 document.addEventListener('change', e => { const k = e.target.dataset?.tsel; if (k) { TS.set(k, e.target.value); paint(); } });
+const tOpen = {}; ACT.topen = el => { const id = el.dataset.id; tOpen[id] = !tOpen[id]; if (tOpen[id]) try { localStorage.setItem('pff-' + tfid(id), '0'); } catch {} paint(); };
 const tfid = id => 't' + String(id).replace(/[^A-Za-z0-9]/g, '').slice(-32);
 ACT.tprog = el => { const t = D.tasks.find(x => x.id === el.dataset.id); if (!t) return; put('flows', tfid(t.id), { title: t.title, sec: t.section || 'Personal', task: String(t.id).replace(/[^A-Za-z0-9]/g, '').slice(-32), steps: [], said: 'Work out the steps for this task.', thought: 0, at: Date.now() }); pfThink(tfid(t.id), 'This is new. Work out the steps for this task: ' + t.title);
   tdSub = 'progress'; localStorage.setItem('dchq-todo', tdSub); toast('Now under In Progress.'); paint(); syncSoon(); };
@@ -502,6 +503,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">Your CV is edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-30', t: 'In Progress tasks open where they are', w: 'In any section tab, tap In Progress on a task and its card folds open right there, with the latest update and the steps. Tap again to close it.' },
   { d: '2026-12-30', t: 'In Progress cards rebuilt', w: 'Claude’s latest update sits in a box at the top, in full. Tapping a step folds it open in place, with no pop-ups. The Tube line is shorter and sits by the title; tap a stop to open that step. Answer buttons appear where a choice is yours. Nudge and Stop tracking moved into a small menu.' },
   { d: '2026-12-29', t: 'Editing a word shows it was saved', w: 'After you edit a meaning in Review, a green line on the card confirms the new wording.' },
   { d: '2026-12-29', t: 'Instant answers on the phone', w: 'With a Claude key added under Sync, mix-up notes and next steps on cards appear in seconds on the phone. No more waiting for a sync for those.' },
