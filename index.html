@@ -64,14 +64,14 @@ const fromKey = k => { const [y, m, d] = k.split('-'); return new Date(+y, m - 1
 const nice = (d, o = { weekday: 'short', day: 'numeric', month: 'short' }) => d.toLocaleDateString('en-GB', o);
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const hid = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0'); };
-const TABS = [['today', 'Today', '#0019A8'], ['personal', 'Personal', '#76D0BD'], ['work', 'Work', '#838D93'], ['finance', 'Finance', '#0019A8'], ['health', 'Health', '#007D32'], ['portuguese', 'Portuguese', '#DC241F'], ['journal', 'Journal', '#60399E'], ['career', 'Career', '#9B0058'], ['messaging', 'Messaging', '#FA7B05'], ['todo', 'To Do', '#039BE5'], ['sync', 'Sync', '#FFC80A']];
+const TABS = [['today', 'Today', '#0019A8'], ['personal', 'Personal', '#76D0BD'], ['work', 'Work', '#838D93'], ['finance', 'Finance', '#0019A8'], ['health', 'Health', '#007D32'], ['portuguese', 'Portuguese', '#DC241F'], ['dog', 'Dog', '#B26300'], ['journal', 'Journal', '#60399E'], ['career', 'Career', '#9B0058'], ['messaging', 'Messaging', '#FA7B05'], ['todo', 'To Do', '#039BE5'], ['sync', 'Sync', '#FFC80A']];
 // The pages inside each section, as in DCHQ. [page, label]; 'tasks' and 'links' are filtered to the section.
-const SUBS = { personal: [['day', 'Calendar'], ['goals', 'Goals'], ['tasks', 'Tasks'], ['links', 'Links']], work: [['tasks', 'Tasks'], ['links', 'Links']], finance: [['accounts', 'Accounts'], ['budget', 'Budget'], ['tasks', 'Tasks']], health: [['food', 'Food'], ['workouts', 'Workouts'], ['weight', 'Weight'], ['habits', 'Habits'], ['tasks', 'Tasks']], portuguese: [['review', 'Review'], ['vocab', 'Vocabulary'], ['rules', 'Rules'], ['tasks', 'Tasks'], ['links', 'Links']] };
-const SECNAME = { personal: 'Personal', work: 'Work', finance: 'Finance', health: 'Health & Fitness', portuguese: 'Portuguese' };
+const SUBS = { personal: [['day', 'Calendar'], ['goals', 'Goals'], ['tasks', 'Tasks'], ['links', 'Links']], work: [['tasks', 'Tasks'], ['links', 'Links']], finance: [['accounts', 'Accounts'], ['budget', 'Budget'], ['tasks', 'Tasks']], health: [['food', 'Food'], ['workouts', 'Workouts'], ['weight', 'Weight'], ['habits', 'Habits'], ['tasks', 'Tasks']], portuguese: [['review', 'Review'], ['vocab', 'Vocabulary'], ['rules', 'Rules'], ['tasks', 'Tasks'], ['links', 'Links']], dog: [['dognotes', 'Minnie'], ['tasks', 'Tasks'], ['links', 'Links']] };
+const SECNAME = { personal: 'Personal', work: 'Work', finance: 'Finance', health: 'Health & Fitness', portuguese: 'Portuguese', dog: 'Dog' };
 let subOf = {}; try { subOf = JSON.parse(localStorage.getItem('dchq-sub') || '{}'); } catch {}
 const curSub = () => { const l = SUBS[tab]; return l ? (l.find(x => x[0] === subOf[tab]) || l[0])[0] : ''; };
 function go(id, sec) { if (TABS.some(x => x[0] === id)) tab = id; else { const k = sec && SUBS[sec] ? sec : Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === id)); if (!k) return; tab = k; subOf[k] = id; localStorage.setItem('dchq-sub', JSON.stringify(subOf)); } localStorage.setItem('dchq-tab', tab); }
-const SECS = [['Personal', '#76D0BD'], ['Work', '#838D93'], ['Finance', '#0019A8'], ['Health & Fitness', '#007D32'], ['Portuguese', '#DC241F']];
+const SECS = [['Personal', '#76D0BD'], ['Work', '#838D93'], ['Finance', '#0019A8'], ['Health & Fitness', '#007D32'], ['Portuguese', '#DC241F'], ['Dog', '#B26300']];
 let toastT; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000); };
 
 // ---- storage: the big copy in IndexedDB, your changes in localStorage ----
@@ -417,6 +417,10 @@ VIEW.goals = () => { const g = docs('goals').filter(x => x.text).sort((a, b) => 
   return `<form class="row" data-form="goal"><input name="t" class="grow" required maxlength="300" placeholder="Add a goal" aria-label="New goal"><button class="btn go">Add</button></form>${g.length ? `<ul style="margin-top:10px">${g.map(x => `<li class="t"><input type="checkbox" data-goal="${esc(x.id)}" ${x.done ? 'checked' : ''} aria-label="Reached"><span class="grow" style="${x.done ? 'text-decoration:line-through' : ''}">${esc(x.text)}${x.by ? `<br><small class="mute">by ${nice(fromKey(x.by), { day: 'numeric', month: 'short', year: 'numeric' })}</small>` : ''}</span></li>`).join('')}</ul>` : '<p class="mute">No goals yet.</p>'}`; };
 FORM.goal = fd => { const t = fd.get('t').trim(); if (!t) return; put('goals', 'p' + Date.now().toString(36), { text: t, by: '', done: false }); paint(); };
 
+// Dog: notes about Minnie (db dog/notes, the same document as DCHQ)
+VIEW.dognotes = () => { const n = doc('dog', 'notes') || {}; return `<h2>Notes about Minnie</h2><p class="mute" style="margin:6px 0 10px">Vet, insurance, microchip, food, anything worth keeping. It saves when you tap away.</p><textarea data-dognote style="min-height:50vh" placeholder="Write anything about Minnie here" aria-label="Notes about Minnie">${esc(n.text || '')}</textarea>`; };
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.dognote != null) { put('dog', 'notes', { text: e.target.value, at: Date.now() }); toast('Saved.'); } });
+
 // rulebooks and links
 const KINDS = { lingq: 'LingQ', translate: 'Translation', subs: 'Subtitles' };
 VIEW.rules = () => { const l = docs('rulebooks').sort((a, b) => String(a.title).localeCompare(String(b.title))); return l.length ? l.map(b => `<details class="card"><summary><b>${esc(b.title || b.id)}</b> <span class="mute">${esc(KINDS[b.kind] || '')}</span></summary><div style="white-space:pre-wrap;margin-top:10px;overflow-wrap:anywhere">${esc(b.body || '')}</div></details>`).join('') : '<p class="mute">No rulebooks saved in DCHQ yet.</p>'; };
@@ -508,6 +512,7 @@ VIEW.career = () => { const jm = mails(m => m.kind === 'job'), j = docs('jobs').
     ${jm.length ? `<h2 style="margin:24px 0 0">Jobs from your emails</h2>${jm.map(mRow).join('')}` : ''}<p class="mute" style="margin-top:18px">Your CV is edited in DCHQ on the Mac.</p>`; };
 // Versions: the same log as DCHQ, Settings > Versions
 const VERSIONS = [
+  { d: '2026-12-31', t: 'Dog tab for Minnie', w: 'A new Dog section holds notes about Minnie, her tasks and her links.' },
   { d: '2026-12-31', t: 'Review accepts the same phrase said another way', w: 'Writing no ano que vem for in the next year now counts, because your card ano que vem means next year. The hint under a wrong answer keeps its accents and no longer appears when you wrote a different phrase.' },
   { d: '2026-12-31', t: 'Review accepts words that fit either gender', w: 'In Review, an answer like cinza now counts for grey (f), because your cinza card is marked (mf), which covers both. Before, the labels had to match exactly.' },
   { d: '2026-12-31', t: 'Phone notes from Claude try twice', w: 'If Claude does not answer a mix-up note on the phone, the app now tries a second time by itself, and if it still fails it says why.' },
